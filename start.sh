@@ -9,7 +9,7 @@ DEFAULT_PORT=3088
 # Find a free port starting from DEFAULT_PORT
 find_free_port() {
   local port=$1
-  while ss -tlnp 2>/dev/null | grep -q ":${port} " || lsof -i ":${port}" &>/dev/null; do
+  while netstat -an 2>/dev/null | grep -q ":${port} .*LISTENING"; do
     port=$((port + 1))
   done
   echo "$port"
@@ -45,11 +45,7 @@ echo "Database is ready."
   until curl -s -o /dev/null "$URL" 2>/dev/null; do
     sleep 1
   done
-  if command -v wslview &>/dev/null; then
-    wslview "$URL"
-  else
-    cmd.exe /c "start $URL" 2>/dev/null
-  fi
+  powershell.exe -Command "Start-Process '$URL'" 2>/dev/null
 ) &
 
 # Start dev server (this blocks)
