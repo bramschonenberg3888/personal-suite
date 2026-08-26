@@ -54,7 +54,6 @@ model User {
   trackedProducts      TrackedProduct[]
   supermarkets         UserSupermarket[]
   comparisonGroups     ComparisonGroup[]
-  location             UserLocation?
   notionConnection     NotionConnection?
   revenueEntries       RevenueEntry[]
   costEntries          CostEntry[]
@@ -223,18 +222,6 @@ model UserSupermarket {
   createdAt     DateTime @default(now())
 
   @@unique([userId, supermarketId])
-}
-
-// ===== WEATHER =====
-model UserLocation {
-  id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  city      String
-  country   String
-  lat       Float
-  lon       Float
-  updatedAt DateTime @updatedAt
 }
 
 // ===== FINANCE TRACKER =====

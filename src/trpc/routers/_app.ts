@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { portfolioRouter } from './portfolio';
 import { drawingRouter } from './drawing';
 import { shopperRouter } from './shopper';
-import { weatherRouter } from './weather';
 import { revenueRouter } from './revenue';
 import { costsRouter } from './costs';
 import { simplicateRouter } from './simplicate';
@@ -17,7 +16,6 @@ export const appRouter = createTRPCRouter({
   portfolio: portfolioRouter,
   drawing: drawingRouter,
   shopper: shopperRouter,
-  weather: weatherRouter,
   revenue: revenueRouter,
   costs: costsRouter,
   simplicate: simplicateRouter,

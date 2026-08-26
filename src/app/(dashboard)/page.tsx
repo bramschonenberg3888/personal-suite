@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { LineChart, Pencil, ShoppingCart, Cloud } from 'lucide-react';
+import { LineChart, Pencil, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
 
 const features = [
   {
-    title: 'Portfolio',
+    title: 'Portfolio [TEST]',
     description: 'Track your stocks and ETFs with real-time prices',
     href: '/portfolio',
     icon: LineChart,
@@ -16,16 +16,10 @@ const features = [
     icon: Pencil,
   },
   {
-    title: 'Personal Shopper',
+    title: 'Personal Shopper [TEST]',
     description: 'Track prices at Albert Heijn and Jumbo',
     href: '/shopper',
     icon: ShoppingCart,
-  },
-  {
-    title: 'Weather',
-    description: 'Check the weather forecast for your location',
-    href: '/weather',
-    icon: Cloud,
   },
 ];
 
@@ -35,7 +29,7 @@ export default function DashboardPage() {
       <div>
         <h1 className="text-3xl font-bold">Welcome to Personal Suite</h1>
         <p className="text-muted-foreground">
-          Your personal dashboard for tracking stocks, drawings, shopping, and weather.
+          Your personal dashboard for finance, drawings, stocks, and shopping.
         </p>
       </div>
 

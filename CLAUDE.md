@@ -1,72 +1,43 @@
+<!-- gg:init:start -->
+
 # personal-suite
 
-Personal productivity and financial suite: stock portfolio watchlist (Yahoo Finance), Dutch supermarket price tracking (Albert Heijn & Jumbo), weather forecasts (Open-Meteo), Excalidraw drawing canvas, revenue tracking (Notion integration), and time registration (Simplicate).
+Single-user personal dashboard: freelance revenue/costs synced from Notion (pushed on to Simplicate as hours), stock/ETF portfolio, Dutch supermarket price tracking, and an Excalidraw canvas. Portfolio and shopper are throwaway experiments (labelled `[TEST]` in the nav) — don't build on them.
 
-## Project Structure
+## What each tRPC router owns
 
-```
-src/
-├── app/                      # Next.js App Router
-│   ├── (dashboard)/          # Dashboard pages (portfolio, drawings, shopper, weather, finance)
-│   └── api/                  # Auth (NextAuth) & tRPC endpoints
-├── components/
-│   ├── ui/                   # shadcn/ui components
-│   ├── layout/               # App shell, sidebar
-│   ├── theme/                # Theme provider (next-themes)
-│   └── [feature]/            # Feature-specific components (costs, invoices, invoice-upload, revenue, portfolio, shopper, drawing, weather, simplicate)
-├── lib/
-│   ├── api/                  # External API clients (yahoo-finance, justetf, openfigi, notion, notion-costs, open-meteo, albert-heijn, jumbo, simplicate, claude)
-│   ├── workflows/            # Lightweight pipeline engine for multi-step automations
-│   ├── utils/                # Helper utilities
-│   ├── auth.ts               # NextAuth config
-│   └── db.ts                 # Prisma client
-├── trpc/routers/             # tRPC procedures (one router per feature)
-├── hooks/                    # Custom React hooks (use-debounce, use-persisted-state)
-├── types/                    # TypeScript type definitions
-├── env.ts                    # Environment variable validation (t3-env)
-└── generated/prisma/         # Prisma client (auto-generated)
+- `portfolio` — holdings + quotes/news (Yahoo Finance), ISIN→ticker (OpenFIGI), ETF look-through (JustETF)
+- `revenue` — Notion time entries → `RevenueEntry`, KPIs, targets, projections
+- `costs` — Notion cost entries → `CostEntry` with VAT-per-quarter sections
+- `invoiceUpload` — PDF/image → Claude structured extraction → Notion + local `CostEntry`
+- `simplicate` — pulls projects/services/employees, pushes revenue entries as hours + mileage
+- `shopper` — Albert Heijn + Jumbo search, price history, comparison groups
+- `drawing` — Excalidraw scenes, folders, embedded files, libraries
 
-prisma/schema.prisma          # Database schema
-scripts/                      # Docker & launcher scripts
-__tests__/                    # Unit tests (Vitest)
-tests/                        # E2E tests (Playwright)
-```
+Pages are client components calling tRPC; there are no server-component DB reads.
 
-## Organization Rules
+## Gotchas / invariants
 
-- tRPC routers → `src/trpc/routers/`, one per feature
-- Components → `src/components/[feature]/`, one per file
-- API clients → `src/lib/api/`, one per external service
-- Workflows → `src/lib/workflows/`, pipeline + types
-- Hooks → `src/hooks/`, one per hook
-- Tests → `__tests__/` (unit) or `tests/` (E2E)
+- **No real auth.** `createTRPCContext` hardcodes `DEFAULT_USER_ID = 'default-user'` and auto-creates that user; `protectedProcedure` is a pass-through. NextAuth is wired but unused — never assume a session exists.
+- **Prisma client is generated to `src/generated/prisma`** (custom `output`). Import `@/generated/prisma/client`, never `@prisma/client`. Run `bun db:generate` after any schema edit or types silently go stale.
+- **`schema.prisma` has no `datasource.url`** — `prisma.config.ts` injects it from `.env` via `dotenv/config`. Prisma CLI commands fail unless `DATABASE_URL` is in `.env`.
+- **Postgres runs on host port 5433** (compose maps `5433:5432`, container `personal-suite-db`), so `DATABASE_URL` is not the default 5432.
+- **Runtime uses the `PrismaPg` adapter over a `pg` Pool** (`src/lib/db.ts`), reading `process.env.DATABASE_URL` directly, bypassing `src/env.ts`.
+- **`SKIP_ENV_VALIDATION` is checked with `!!`** — `'0'` or `'false'` still skip validation. And `emptyStringAsUndefined: true` means `DATABASE_URL=` counts as missing and fails the build.
+- **Playwright builds and starts production itself** (`npm run build && npm run start` on port **3088**, 120s timeout). E2E is slow and will not attach to a running `bun dev` on 3000.
+- **Vitest inlines `zod`** (`server.deps.inline`) for ESM interop; changing zod version/config breaks unit tests before any app code does.
+- **The 1-second `setTimeout` between Simplicate pushes is deliberate rate-limiting** (`src/lib/api/simplicate.ts`, `routers/simplicate.ts`) — removing it causes 429s mid-sync.
+- **Server action body limit is 10mb** (`next.config.ts`) — invoice uploads are base64, so larger files fail at the boundary.
+- **JustETF and both supermarket clients scrape/consume undocumented endpoints** — they break from upstream HTML/API changes, not from our code; treat parse failures as expected and degrade gracefully.
+- **Credentials live in the DB, not env**: `NotionConnection` (database IDs) and `SimplicateConnection` (apiKey/apiSecret/employeeId). Only `NOTION_API_KEY` and `ANTHROPIC_API_KEY` are env vars, both optional.
+- **`bunx eslint . --fix` runs on pre-commit** (husky), so files can change during commit.
+- Folder path traversal in `drawing` stops at 50 levels to guard corrupted `parentId` chains; deleting a folder cascades subfolders but sets drawings' `folderId` to null.
 
-## Parallel Development
+## Placement
 
-Features are isolated. Safe for parallel work: portfolio, drawing, shopper, weather, finance (revenue, invoices, costs), simplicate.
-Coordinate changes to: `src/trpc/routers/_app.ts`, `prisma/schema.prisma`, `src/components/layout/`
+Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); external clients → `src/lib/api/` (one per service); components → `src/components/[feature]/`. Features are independently editable; coordinate edits to `_app.ts`, `prisma/schema.prisma`, `src/components/layout/`.
 
-## Code Quality
-
-After editing ANY file, run:
-
-```bash
-bun run lint && bun run type-check && bun run format:check
-```
-
-Fix ALL errors/warnings before continuing. Auto-fix formatting: `bun run format`
-
-## Commands
-
-```bash
-bun dev                   # Dev server
-bun dev:docker            # Start Docker + dev server
-bun run test:run          # Unit tests
-bun run test:e2e          # E2E tests
-bun db:generate           # Regenerate Prisma client
-bun db:push               # Push schema to database
-bun db:studio             # Prisma Studio
-```
+<!-- gg:init:end -->
 
 ## Design System (Ocean + Plus Jakarta Sans)
 
