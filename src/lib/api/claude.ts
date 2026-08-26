@@ -4,8 +4,12 @@ import { z } from 'zod';
 import { env } from '@/env';
 
 function getAnthropicClient() {
+  if (!env.ANTHROPIC_API_KEY) {
+    throw new Error('ANTHROPIC_API_KEY is not configured. Add it to your .env file.');
+  }
+
   return createAnthropic({
-    apiKey: env.ANTHROPIC_API_KEY ?? '',
+    apiKey: env.ANTHROPIC_API_KEY,
   });
 }
 
@@ -72,7 +76,7 @@ export async function parseInvoice(fileBase64: string, mimeType: string): Promis
         ];
 
   const result = await generateObject({
-    model: getAnthropicClient()('claude-sonnet-4-20250514'),
+    model: getAnthropicClient()('claude-sonnet-4-6'),
     schema: parsedInvoiceSchema,
     messages: [
       {

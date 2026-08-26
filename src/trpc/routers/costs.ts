@@ -271,6 +271,7 @@ export const costsRouter = createTRPCRouter({
           .object({
             startDate: z.date().optional(),
             endDate: z.date().optional(),
+            vatSections: z.array(z.string()).optional(),
             years: z.array(z.number()).optional(),
           })
           .optional()
@@ -285,6 +286,10 @@ export const costsRouter = createTRPCRouter({
           where.invoiceDate = {};
           if (input.startDate) where.invoiceDate.gte = input.startDate;
           if (input.endDate) where.invoiceDate.lte = input.endDate;
+        }
+
+        if (input?.vatSections && input.vatSections.length > 0) {
+          where.vatSection = { in: input.vatSections };
         }
 
         if (input?.years && input.years.length > 0) {

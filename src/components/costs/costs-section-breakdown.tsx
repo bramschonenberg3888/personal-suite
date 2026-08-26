@@ -8,6 +8,7 @@ import { trpc } from '@/trpc/client';
 interface CostsSectionBreakdownProps {
   startDate?: Date;
   endDate?: Date;
+  vatSections?: string[];
 }
 
 function formatCurrency(value: number): string {
@@ -31,10 +32,15 @@ const COLORS = [
   '#6366f1',
 ];
 
-export function CostsSectionBreakdown({ startDate, endDate }: CostsSectionBreakdownProps) {
+export function CostsSectionBreakdown({
+  startDate,
+  endDate,
+  vatSections,
+}: CostsSectionBreakdownProps) {
   const { data, isLoading } = trpc.costs.entries.bySection.useQuery({
     startDate,
     endDate,
+    vatSections,
   });
 
   const chartData = (data ?? []).map((item, index) => ({

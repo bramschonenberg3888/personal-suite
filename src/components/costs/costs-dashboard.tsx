@@ -448,7 +448,11 @@ export function CostsDashboard() {
       />
 
       {/* Section Breakdown */}
-      <CostsSectionBreakdown startDate={effectiveDateRange.from} endDate={effectiveDateRange.to} />
+      <CostsSectionBreakdown
+        startDate={effectiveDateRange.from}
+        endDate={effectiveDateRange.to}
+        vatSections={selectedSections.length > 0 ? selectedSections : undefined}
+      />
 
       {/* Entries List */}
       <CostsEntriesList
