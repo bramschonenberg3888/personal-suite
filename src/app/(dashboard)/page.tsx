@@ -1,25 +1,19 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { LineChart, Pencil, ShoppingCart } from 'lucide-react';
+import { Pencil, Wallet } from 'lucide-react';
 import Link from 'next/link';
 
 const features = [
   {
-    title: 'Portfolio [TEST]',
-    description: 'Track your stocks and ETFs with real-time prices',
-    href: '/portfolio',
-    icon: LineChart,
+    title: 'Finance',
+    description: 'Revenue, costs, invoices and VAT synced from Notion',
+    href: '/finance',
+    icon: Wallet,
   },
   {
     title: 'Drawings',
     description: 'Create and manage Excalidraw drawings',
     href: '/drawings',
     icon: Pencil,
-  },
-  {
-    title: 'Personal Shopper [TEST]',
-    description: 'Track prices at Albert Heijn and Jumbo',
-    href: '/shopper',
-    icon: ShoppingCart,
   },
 ];
 
@@ -28,9 +22,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Welcome to Personal Suite</h1>
-        <p className="text-muted-foreground">
-          Your personal dashboard for finance, drawings, stocks, and shopping.
-        </p>
+        <p className="text-muted-foreground">Your personal dashboard for finance and drawings.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

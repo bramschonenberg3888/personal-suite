@@ -1,21 +1,12 @@
-import { createTRPCRouter, baseProcedure } from '../init';
-import { z } from 'zod';
-import { portfolioRouter } from './portfolio';
+import { createTRPCRouter } from '../init';
 import { drawingRouter } from './drawing';
-import { shopperRouter } from './shopper';
 import { revenueRouter } from './revenue';
 import { costsRouter } from './costs';
 import { simplicateRouter } from './simplicate';
 import { invoiceUploadRouter } from './invoice-upload';
 
 export const appRouter = createTRPCRouter({
-  hello: baseProcedure.input(z.object({ name: z.string() }).optional()).query(({ input }) => ({
-    greeting: `Hello ${input?.name ?? 'World'}!`,
-  })),
-
-  portfolio: portfolioRouter,
   drawing: drawingRouter,
-  shopper: shopperRouter,
   revenue: revenueRouter,
   costs: costsRouter,
   simplicate: simplicateRouter,

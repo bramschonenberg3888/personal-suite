@@ -41,18 +41,6 @@ vi.mock('next/image', () => ({
   },
 }));
 
-// Mock NextAuth session
-vi.mock('next-auth/react', () => ({
-  useSession: () => ({
-    data: null,
-    status: 'unauthenticated',
-  }),
-  signIn: vi.fn(),
-  signOut: vi.fn(),
-  getSession: vi.fn(() => Promise.resolve(null)),
-  SessionProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
-
 // Mock window.matchMedia for components using media queries
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

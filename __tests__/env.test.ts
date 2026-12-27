@@ -8,7 +8,7 @@ import { z } from 'zod';
  */
 describe('Environment Variable Validation Schemas', () => {
   describe('DATABASE_URL schema', () => {
-    const schema = z.string().url();
+    const schema = z.url();
 
     it('should accept valid PostgreSQL URL', () => {
       const url = 'postgresql://user:password@localhost:5432/database';
@@ -78,80 +78,13 @@ describe('Environment Variable Validation Schemas', () => {
     });
   });
 
-  describe('NEXTAUTH_SECRET schema', () => {
-    const schema = z.string().min(1);
-
-    it('should accept any non-empty string', () => {
-      expect(schema.parse('a')).toBe('a');
-      expect(schema.parse('my-secret-key')).toBe('my-secret-key');
-    });
-
-    it('should accept long secrets', () => {
-      const longSecret = 'a'.repeat(256);
-      expect(schema.parse(longSecret)).toBe(longSecret);
-    });
-
-    it('should accept secrets with special characters', () => {
-      const secret = 'my!@#$%^&*()_+-=[]{}|;\':",./<>?secret';
-      expect(schema.parse(secret)).toBe(secret);
-    });
-
-    it('should reject empty string', () => {
-      expect(() => schema.parse('')).toThrow();
-    });
-
-    it('should reject undefined', () => {
-      expect(() => schema.parse(undefined)).toThrow();
-    });
-
-    it('should reject null', () => {
-      expect(() => schema.parse(null)).toThrow();
-    });
-  });
-
-  describe('NEXTAUTH_URL schema', () => {
-    const schema = z.string().url().optional();
-
-    it('should accept valid HTTP URL', () => {
-      const url = 'http://localhost:3000';
-      expect(schema.parse(url)).toBe(url);
-    });
-
-    it('should accept valid HTTPS URL', () => {
-      const url = 'https://example.com';
-      expect(schema.parse(url)).toBe(url);
-    });
-
-    it('should accept URL with path', () => {
-      const url = 'https://example.com/auth';
-      expect(schema.parse(url)).toBe(url);
-    });
-
-    it('should accept URL with port', () => {
-      const url = 'https://example.com:8080';
-      expect(schema.parse(url)).toBe(url);
-    });
-
-    it('should accept undefined (optional)', () => {
-      expect(schema.parse(undefined)).toBeUndefined();
-    });
-
-    it('should reject invalid URL', () => {
-      expect(() => schema.parse('not-a-url')).toThrow();
-    });
-
-    it('should reject empty string as invalid URL', () => {
-      expect(() => schema.parse('')).toThrow();
-    });
-  });
-
   describe('emptyStringAsUndefined behavior', () => {
     /**
      * This tests the concept of treating empty strings as undefined,
      * which is what the env.ts configuration does.
      */
     const createSchemaWithEmptyAsUndefined = () => {
-      return z.preprocess((val) => (val === '' ? undefined : val), z.string().url().optional());
+      return z.preprocess((val) => (val === '' ? undefined : val), z.url().optional());
     };
 
     it('should treat empty string as undefined', () => {
@@ -172,18 +105,14 @@ describe('Environment Variable Validation Schemas', () => {
 
   describe('complete server schema validation', () => {
     const serverSchema = z.object({
-      DATABASE_URL: z.string().url(),
+      DATABASE_URL: z.url(),
       NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-      NEXTAUTH_SECRET: z.string().min(1),
-      NEXTAUTH_URL: z.string().url().optional(),
     });
 
     it('should accept complete valid configuration', () => {
       const config = {
         DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
         NODE_ENV: 'production' as const,
-        NEXTAUTH_SECRET: 'super-secret-key',
-        NEXTAUTH_URL: 'https://myapp.com',
       };
 
       const result = serverSchema.parse(config);
@@ -193,28 +122,15 @@ describe('Environment Variable Validation Schemas', () => {
     it('should accept minimal valid configuration', () => {
       const config = {
         DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
-        NEXTAUTH_SECRET: 'secret',
       };
 
       const result = serverSchema.parse(config);
       expect(result.DATABASE_URL).toBe(config.DATABASE_URL);
-      expect(result.NEXTAUTH_SECRET).toBe(config.NEXTAUTH_SECRET);
       expect(result.NODE_ENV).toBe('development'); // default
-      expect(result.NEXTAUTH_URL).toBeUndefined();
     });
 
     it('should reject missing DATABASE_URL', () => {
       const config = {
-        NODE_ENV: 'production',
-        NEXTAUTH_SECRET: 'secret',
-      };
-
-      expect(() => serverSchema.parse(config)).toThrow();
-    });
-
-    it('should reject missing NEXTAUTH_SECRET', () => {
-      const config = {
-        DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
         NODE_ENV: 'production',
       };
 
@@ -224,7 +140,6 @@ describe('Environment Variable Validation Schemas', () => {
     it('should reject invalid DATABASE_URL', () => {
       const config = {
         DATABASE_URL: 'not-a-valid-url',
-        NEXTAUTH_SECRET: 'secret',
       };
 
       expect(() => serverSchema.parse(config)).toThrow();
@@ -234,26 +149,6 @@ describe('Environment Variable Validation Schemas', () => {
       const config = {
         DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
         NODE_ENV: 'invalid',
-        NEXTAUTH_SECRET: 'secret',
-      };
-
-      expect(() => serverSchema.parse(config)).toThrow();
-    });
-
-    it('should reject empty NEXTAUTH_SECRET', () => {
-      const config = {
-        DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
-        NEXTAUTH_SECRET: '',
-      };
-
-      expect(() => serverSchema.parse(config)).toThrow();
-    });
-
-    it('should reject invalid NEXTAUTH_URL when provided', () => {
-      const config = {
-        DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
-        NEXTAUTH_SECRET: 'secret',
-        NEXTAUTH_URL: 'not-a-url',
       };
 
       expect(() => serverSchema.parse(config)).toThrow();
@@ -292,7 +187,7 @@ describe('Environment Variable Validation Schemas', () => {
 
   describe('validation error messages', () => {
     it('should provide meaningful error for invalid DATABASE_URL', () => {
-      const schema = z.string().url();
+      const schema = z.url();
       try {
         schema.parse('invalid');
         expect.fail('Should have thrown');
@@ -315,19 +210,6 @@ describe('Environment Variable Validation Schemas', () => {
         if (error instanceof z.ZodError) {
           // Zod's enum error message mentions "Invalid" and the expected values
           expect(error.issues[0].message.toLowerCase()).toContain('invalid');
-        }
-      }
-    });
-
-    it('should provide meaningful error for too short NEXTAUTH_SECRET', () => {
-      const schema = z.string().min(1);
-      try {
-        schema.parse('');
-        expect.fail('Should have thrown');
-      } catch (error) {
-        expect(error).toBeInstanceOf(z.ZodError);
-        if (error instanceof z.ZodError) {
-          expect(error.issues[0].code).toBe('too_small');
         }
       }
     });

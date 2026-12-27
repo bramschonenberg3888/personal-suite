@@ -2,10 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LineChart, Pencil, ShoppingCart, Home, LogOut, Wallet } from 'lucide-react';
-import { signOut } from 'next-auth/react';
+import { Pencil, Home, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 
@@ -13,8 +11,6 @@ const navItems = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/finance', label: 'Finance', icon: Wallet },
   { href: '/drawings', label: 'Drawings', icon: Pencil },
-  { href: '/portfolio', label: 'Portfolio [TEST]', icon: LineChart },
-  { href: '/shopper', label: 'Shopper [TEST]', icon: ShoppingCart },
 ];
 
 export function Sidebar() {
@@ -55,14 +51,6 @@ export function Sidebar() {
 
       <div className="space-y-1 p-4">
         <ThemeToggle />
-        <Button
-          variant="ghost"
-          className="w-full justify-start gap-3"
-          onClick={() => signOut({ callbackUrl: '/login' })}
-        >
-          <LogOut className="h-4 w-4" />
-          Sign out
-        </Button>
       </div>
     </aside>
   );
