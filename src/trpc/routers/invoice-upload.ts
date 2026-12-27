@@ -3,6 +3,8 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
 import { parseInvoice, parsedInvoiceSchema } from '@/lib/api/claude';
 import { createCostEntryInNotion } from '@/lib/api/notion-costs';
+import { toCents } from '@/lib/finance/money';
+import { quarterOf } from '@/lib/finance/vat';
 
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
 const MAX_BASE64_SIZE = 7 * 1024 * 1024; // ~7MB base64 for ~5MB file
@@ -14,7 +16,7 @@ export const invoiceUploadRouter = createTRPCRouter({
         base64: z.string().max(MAX_BASE64_SIZE, 'File too large (max 5MB)'),
         fileName: z.string(),
         mimeType: z.enum(ALLOWED_MIME_TYPES, {
-          errorMap: () => ({ message: 'Unsupported file type. Use PDF, JPG, PNG, or WebP.' }),
+          error: 'Unsupported file type. Use PDF, JPG, PNG, or WebP.',
         }),
       })
     )
@@ -68,15 +70,15 @@ export const invoiceUploadRouter = createTRPCRouter({
 
       // Create local CostEntry for immediate display
       const date = new Date(input.invoiceDate);
-      const quarter = `Q${Math.ceil((date.getMonth() + 1) / 3)}`;
+      const quarter = quarterOf(date);
 
       await ctx.db.costEntry.create({
         data: {
           notionPageId,
           userId: ctx.userId,
           name: input.name,
-          amountExclVat: input.amountExclVat,
-          vat: input.vat,
+          amountExclVat: toCents(input.amountExclVat),
+          vat: toCents(input.vat),
           invoiceDate: date,
           year: date.getFullYear(),
           quarter,

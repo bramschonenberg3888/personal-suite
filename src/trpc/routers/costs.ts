@@ -3,6 +3,27 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
 import { validateCostsConnection, fetchAllCostEntries } from '@/lib/api/notion-costs';
 import { Prisma } from '@/generated/prisma/client';
+import { planSync, SyncGuardError } from '@/lib/finance/sync';
+import { buildCostWhere } from '@/lib/finance/where';
+import { section4aVat } from '@/lib/finance/vat';
+import { moneyToNumbers, sumDecimal, toCents, toDecimal, toNumber } from '@/lib/finance/money';
+
+const COST_MONEY_FIELDS = ['vat', 'amountExclVat'] as const;
+
+function runSyncPlan<T extends { id: string }>(
+  localIds: string[],
+  entries: T[],
+  force: boolean | undefined
+) {
+  try {
+    return planSync(localIds, entries, { force });
+  } catch (error) {
+    if (error instanceof SyncGuardError) {
+      throw new TRPCError({ code: 'CONFLICT', message: error.message });
+    }
+    throw error;
+  }
+}
 
 export const costsRouter = createTRPCRouter({
   // Connection management
@@ -42,71 +63,78 @@ export const costsRouter = createTRPCRouter({
   }),
 
   // Sync from Notion
-  sync: protectedProcedure.mutation(async ({ ctx }) => {
-    const connection = await ctx.db.notionConnection.findUnique({
-      where: { userId: ctx.userId },
-    });
-
-    if (!connection?.costsDatabaseId) {
-      throw new TRPCError({
-        code: 'PRECONDITION_FAILED',
-        message: 'No Notion costs database configured. Please set up your database ID first.',
+  sync: protectedProcedure
+    .input(z.object({ force: z.boolean().optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const connection = await ctx.db.notionConnection.findUnique({
+        where: { userId: ctx.userId },
       });
-    }
 
-    const entries = await fetchAllCostEntries(connection.costsDatabaseId);
+      if (!connection?.costsDatabaseId) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'No Notion costs database configured. Please set up your database ID first.',
+        });
+      }
 
-    // Collect all Notion page IDs from the fetched entries
-    const notionPageIds = new Set(entries.map((e) => e.id));
-
-    // Delete local entries that no longer exist in Notion
-    await ctx.db.costEntry.deleteMany({
-      where: {
-        userId: ctx.userId,
-        notionPageId: { notIn: [...notionPageIds] },
-      },
-    });
-
-    // Upsert all entries
-    for (const entry of entries) {
-      await ctx.db.costEntry.upsert({
-        where: { notionPageId: entry.id },
-        create: {
-          notionPageId: entry.id,
-          userId: ctx.userId,
-          name: entry.name,
-          vat: entry.vat,
-          amountExclVat: entry.amountExclVat,
-          invoiceDate: entry.invoiceDate,
-          year: entry.year,
-          quarter: entry.quarter,
-          description: entry.description,
-          vatRemarks: entry.vatRemarks,
-          vatSection: entry.vatSection,
-        },
-        update: {
-          name: entry.name,
-          vat: entry.vat,
-          amountExclVat: entry.amountExclVat,
-          invoiceDate: entry.invoiceDate,
-          year: entry.year,
-          quarter: entry.quarter,
-          description: entry.description,
-          vatRemarks: entry.vatRemarks,
-          vatSection: entry.vatSection,
-          syncedAt: new Date(),
-        },
+      const entries = await fetchAllCostEntries(connection.costsDatabaseId);
+      const local = await ctx.db.costEntry.findMany({
+        where: { userId: ctx.userId },
+        select: { notionPageId: true },
       });
-    }
+      const plan = runSyncPlan(
+        local.map((e) => e.notionPageId),
+        entries,
+        input?.force
+      );
 
-    // Update last sync timestamp
-    await ctx.db.notionConnection.update({
-      where: { userId: ctx.userId },
-      data: { costsLastSyncAt: new Date() },
-    });
+      await ctx.db.$transaction(
+        async (tx) => {
+          await tx.costEntry.deleteMany({
+            where: { userId: ctx.userId, notionPageId: { in: plan.toDelete } },
+          });
 
-    return { synced: entries.length };
-  }),
+          for (const entry of plan.toUpsert) {
+            await tx.costEntry.upsert({
+              where: { notionPageId: entry.id },
+              create: {
+                notionPageId: entry.id,
+                userId: ctx.userId,
+                name: entry.name,
+                vat: toCents(entry.vat),
+                amountExclVat: toCents(entry.amountExclVat),
+                invoiceDate: entry.invoiceDate,
+                year: entry.year,
+                quarter: entry.quarter,
+                description: entry.description,
+                vatRemarks: entry.vatRemarks,
+                vatSection: entry.vatSection,
+              },
+              update: {
+                name: entry.name,
+                vat: toCents(entry.vat),
+                amountExclVat: toCents(entry.amountExclVat),
+                invoiceDate: entry.invoiceDate,
+                year: entry.year,
+                quarter: entry.quarter,
+                description: entry.description,
+                vatRemarks: entry.vatRemarks,
+                vatSection: entry.vatSection,
+                syncedAt: new Date(),
+              },
+            });
+          }
+
+          await tx.notionConnection.update({
+            where: { userId: ctx.userId },
+            data: { costsLastSyncAt: new Date() },
+          });
+        },
+        { timeout: 60_000 }
+      );
+
+      return { synced: entries.length, deleted: plan.toDelete.length };
+    }),
 
   // Entry queries
   entries: createTRPCRouter({
@@ -123,29 +151,14 @@ export const costsRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.CostEntryWhereInput = {
-          userId: ctx.userId,
-        };
+        const where = buildCostWhere(ctx.userId, input);
 
-        if (input?.startDate || input?.endDate) {
-          where.invoiceDate = {};
-          if (input.startDate) where.invoiceDate.gte = input.startDate;
-          if (input.endDate) where.invoiceDate.lte = input.endDate;
-        }
-
-        if (input?.vatSections && input.vatSections.length > 0) {
-          where.vatSection = { in: input.vatSections };
-        }
-
-        if (input?.years && input.years.length > 0) {
-          where.year = { in: input.years };
-        }
-
-        return ctx.db.costEntry.findMany({
+        const rows = await ctx.db.costEntry.findMany({
           where,
           orderBy: { invoiceDate: 'desc' },
           take: input?.limit,
         });
+        return rows.map((row) => moneyToNumbers(row, COST_MONEY_FIELDS));
       }),
 
     kpis: protectedProcedure
@@ -160,35 +173,18 @@ export const costsRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.CostEntryWhereInput = {
-          userId: ctx.userId,
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.invoiceDate = {};
-          if (input.startDate) where.invoiceDate.gte = input.startDate;
-          if (input.endDate) where.invoiceDate.lte = input.endDate;
-        }
-
-        if (input?.vatSections && input.vatSections.length > 0) {
-          where.vatSection = { in: input.vatSections };
-        }
-
-        if (input?.years && input.years.length > 0) {
-          where.year = { in: input.years };
-        }
+        const where = buildCostWhere(ctx.userId, input);
 
         const entries = await ctx.db.costEntry.findMany({ where });
 
-        const totalCosts = entries.reduce((sum, e) => sum + (e.amountExclVat ?? 0), 0);
-        const totalVat = entries.reduce((sum, e) => sum + (e.vat ?? 0), 0);
-        const totalInclVat = totalCosts + totalVat;
-        const avgCostPerEntry = entries.length > 0 ? totalCosts / entries.length : 0;
+        const totalCosts = sumDecimal(entries.map((e) => e.amountExclVat));
+        const totalVat = sumDecimal(entries.map((e) => e.vat));
+        const avgCostPerEntry = entries.length > 0 ? toNumber(totalCosts) / entries.length : 0;
 
         return {
-          totalCosts,
-          totalVat,
-          totalInclVat,
+          totalCosts: toNumber(totalCosts),
+          totalVat: toNumber(totalVat),
+          totalInclVat: toNumber(totalCosts.plus(totalVat)),
           avgCostPerEntry,
           entryCount: entries.length,
         };
@@ -205,23 +201,7 @@ export const costsRouter = createTRPCRouter({
         })
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.CostEntryWhereInput = {
-          userId: ctx.userId,
-        };
-
-        if (input.startDate || input.endDate) {
-          where.invoiceDate = {};
-          if (input.startDate) where.invoiceDate.gte = input.startDate;
-          if (input.endDate) where.invoiceDate.lte = input.endDate;
-        }
-
-        if (input.vatSections && input.vatSections.length > 0) {
-          where.vatSection = { in: input.vatSections };
-        }
-
-        if (input.years && input.years.length > 0) {
-          where.year = { in: input.years };
-        }
+        const where = buildCostWhere(ctx.userId, input);
 
         const entries = await ctx.db.costEntry.findMany({
           where,
@@ -229,7 +209,7 @@ export const costsRouter = createTRPCRouter({
         });
 
         // Group entries by period
-        const grouped = new Map<string, { costs: number; vat: number }>();
+        const grouped = new Map<string, { costs: Prisma.Decimal; vat: Prisma.Decimal }>();
 
         for (const entry of entries) {
           let key: string;
@@ -251,16 +231,17 @@ export const costsRouter = createTRPCRouter({
               break;
           }
 
-          const current = grouped.get(key) ?? { costs: 0, vat: 0 };
-          current.costs += entry.amountExclVat ?? 0;
-          current.vat += entry.vat ?? 0;
+          const current = grouped.get(key) ?? { costs: toDecimal(0), vat: toDecimal(0) };
+          current.costs = current.costs.plus(toDecimal(entry.amountExclVat));
+          current.vat = current.vat.plus(toDecimal(entry.vat));
           grouped.set(key, current);
         }
 
         return Array.from(grouped.entries())
           .map(([period, data]) => ({
             period,
-            ...data,
+            costs: toNumber(data.costs),
+            vat: toNumber(data.vat),
           }))
           .filter((d) => d.period !== 'Unknown');
       }),
@@ -277,41 +258,25 @@ export const costsRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.CostEntryWhereInput = {
-          userId: ctx.userId,
-          vatSection: { not: null },
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.invoiceDate = {};
-          if (input.startDate) where.invoiceDate.gte = input.startDate;
-          if (input.endDate) where.invoiceDate.lte = input.endDate;
-        }
-
-        if (input?.vatSections && input.vatSections.length > 0) {
-          where.vatSection = { in: input.vatSections };
-        }
-
-        if (input?.years && input.years.length > 0) {
-          where.year = { in: input.years };
-        }
+        const where = buildCostWhere(ctx.userId, input, { vatSection: { not: null } });
 
         const entries = await ctx.db.costEntry.findMany({ where });
 
-        const grouped = new Map<string, { costs: number; vat: number }>();
+        const grouped = new Map<string, { costs: Prisma.Decimal; vat: Prisma.Decimal }>();
 
         for (const entry of entries) {
           const section = entry.vatSection ?? 'Unknown';
-          const current = grouped.get(section) ?? { costs: 0, vat: 0 };
-          current.costs += entry.amountExclVat ?? 0;
-          current.vat += entry.vat ?? 0;
+          const current = grouped.get(section) ?? { costs: toDecimal(0), vat: toDecimal(0) };
+          current.costs = current.costs.plus(toDecimal(entry.amountExclVat));
+          current.vat = current.vat.plus(toDecimal(entry.vat));
           grouped.set(section, current);
         }
 
         return Array.from(grouped.entries())
           .map(([section, data]) => ({
             section,
-            ...data,
+            costs: toNumber(data.costs),
+            vat: toNumber(data.vat),
           }))
           .sort((a, b) => b.costs - a.costs);
       }),
@@ -345,9 +310,9 @@ export const costsRouter = createTRPCRouter({
         {
           year: number;
           quarter: string;
-          regularVat: number;
-          section4aAmount: number;
-          section4aVat: number;
+          regularVat: Prisma.Decimal;
+          section4aAmount: Prisma.Decimal;
+          section4aVat: Prisma.Decimal;
         }
       >();
 
@@ -357,27 +322,32 @@ export const costsRouter = createTRPCRouter({
         const current = grouped.get(key) ?? {
           year: entry.year,
           quarter: entry.quarter,
-          regularVat: 0,
-          section4aAmount: 0,
-          section4aVat: 0,
+          regularVat: toDecimal(0),
+          section4aAmount: toDecimal(0),
+          section4aVat: toDecimal(0),
         };
 
-        const amount = entry.amountExclVat ?? 0;
-        const storedVat = entry.vat ?? 0;
+        const amount = toDecimal(entry.amountExclVat);
+        const storedVat = toDecimal(entry.vat);
 
         if (entry.vatSection?.startsWith('4a')) {
-          current.section4aAmount += amount;
-          current.section4aVat += storedVat > 0 ? storedVat : amount * 0.21;
+          current.section4aAmount = current.section4aAmount.plus(amount);
+          current.section4aVat = current.section4aVat.plus(section4aVat(amount, storedVat));
         } else {
-          current.regularVat += storedVat;
+          current.regularVat = current.regularVat.plus(storedVat);
         }
 
         grouped.set(key, current);
       }
 
-      return Array.from(grouped.values()).sort((a, b) =>
-        a.year !== b.year ? a.year - b.year : a.quarter.localeCompare(b.quarter)
-      );
+      return Array.from(grouped.values())
+        .map((d) => ({
+          ...d,
+          regularVat: toNumber(d.regularVat),
+          section4aAmount: toNumber(d.section4aAmount),
+          section4aVat: toNumber(d.section4aVat),
+        }))
+        .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.quarter.localeCompare(b.quarter)));
     }),
   }),
 });

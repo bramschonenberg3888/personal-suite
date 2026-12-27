@@ -10,80 +10,23 @@ datasource db {
   provider = "postgresql"
 }
 
-// NextAuth.js Models
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-}
-
-model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
+// ===== USER =====
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String?   @unique
-  emailVerified DateTime?
-  image         String?
-  accounts      Account[]
-  sessions      Session[]
+  id                   String                @id @default(cuid())
+  name                 String?
+  email                String?               @unique
+  emailVerified        DateTime?
+  image                String?
   // Personal Suite relations
-  portfolioItems       PortfolioItem[]
   drawings             Drawing[]
   drawingFolders       DrawingFolder[]
   libraries            ExcalidrawLibrary[]
-  trackedProducts      TrackedProduct[]
-  supermarkets         UserSupermarket[]
-  comparisonGroups     ComparisonGroup[]
   notionConnection     NotionConnection?
   revenueEntries       RevenueEntry[]
   costEntries          CostEntry[]
   revenueTargets       RevenueTarget[]
   simplicateConnection SimplicateConnection?
   simplicateMappings   SimplicateMapping[]
-}
-
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
-}
-
-// ===== PORTFOLIO TRACKER =====
-model PortfolioItem {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  isin      String
-  symbol    String
-  name      String
-  exchange  String
-  currency  String
-  createdAt DateTime @default(now())
-
-  @@unique([userId, isin])
-  @@index([userId])
 }
 
 // ===== EXCALIDRAW =====
@@ -144,86 +87,6 @@ model ExcalidrawLibrary {
   @@unique([userId, name])
 }
 
-// ===== PERSONAL SHOPPER =====
-model Supermarket {
-  id       String    @id @default(cuid())
-  name     String    @unique
-  url      String?
-  logoUrl  String?
-  products Product[]
-}
-
-model Product {
-  id            String           @id @default(cuid())
-  externalId    String
-  name          String
-  supermarketId String
-  supermarket   Supermarket      @relation(fields: [supermarketId], references: [id], onDelete: Cascade)
-  category      String?
-  imageUrl      String?
-  currentPrice   Float
-  unit           String?
-  bonusMechanism String?
-  bonusPrice     Float?
-  bonusEndDate   DateTime?
-  priceHistory   PriceHistory[]
-  trackedBy      TrackedProduct[]
-  updatedAt      DateTime         @updatedAt
-
-  @@unique([supermarketId, externalId])
-}
-
-model PriceHistory {
-  id         String   @id @default(cuid())
-  productId  String
-  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  price      Float
-  recordedAt DateTime @default(now())
-
-  @@index([productId, recordedAt])
-}
-
-model TrackedProduct {
-  id                String           @id @default(cuid())
-  userId            String
-  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  productId         String
-  product           Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
-  targetPrice       Float?
-  alertOnSale       Boolean          @default(true)
-  isFavorite        Boolean          @default(false)
-  userCategory      String?
-  createdAt         DateTime         @default(now())
-  comparisonGroupId String?
-  comparisonGroup   ComparisonGroup? @relation(fields: [comparisonGroupId], references: [id], onDelete: SetNull)
-
-  @@unique([userId, productId])
-  @@index([comparisonGroupId])
-  @@index([userId, isFavorite])
-}
-
-model ComparisonGroup {
-  id        String           @id @default(cuid())
-  name      String?
-  userId    String
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  products  TrackedProduct[]
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
-
-  @@index([userId])
-}
-
-model UserSupermarket {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  supermarketId String
-  createdAt     DateTime @default(now())
-
-  @@unique([userId, supermarketId])
-}
-
 // ===== FINANCE TRACKER =====
 model NotionConnection {
   id                String    @id @default(cuid())
@@ -252,10 +115,10 @@ model RevenueEntry {
   breakMinutes       Int?
   client             String?
   type               String?
-  rate               Float?
-  revenue            Float?
-  taxReservation     Float?
-  netIncome          Float?
+  rate               Decimal?  @db.Decimal(12, 2)
+  revenue            Decimal?  @db.Decimal(12, 2)
+  taxReservation     Decimal?  @db.Decimal(12, 2)
+  netIncome          Decimal?  @db.Decimal(12, 2)
   year               Int?
   quarter            String?
   month              String?
@@ -269,7 +132,7 @@ model RevenueEntry {
   // Simplicate sync fields
   simplicateHoursId  String?
   simplicateSyncedAt DateTime?
-  simplicateStatus   String?   // 'pending', 'synced', 'failed'
+  simplicateStatus   String? // 'pending', 'synced', 'failed'
 
   @@index([userId])
   @@index([userId, year])
@@ -282,8 +145,8 @@ model CostEntry {
   userId        String
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name          String
-  vat           Float?
-  amountExclVat Float?
+  vat           Decimal?  @db.Decimal(12, 2)
+  amountExclVat Decimal?  @db.Decimal(12, 2)
   invoiceDate   DateTime?
   year          Int?
   quarter       String?
@@ -302,8 +165,8 @@ model RevenueTarget {
   userId      String
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   year        Int
-  targetValue Float    // Annual revenue target
-  notes       String?  // Optional notes about the target
+  targetValue Decimal  @db.Decimal(12, 2) // Annual revenue target
+  notes       String? // Optional notes about the target
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -313,26 +176,26 @@ model RevenueTarget {
 
 // ===== SIMPLICATE INTEGRATION =====
 model SimplicateConnection {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subdomain    String   @default("scex")
-  apiKey       String?
-  apiSecret    String?
-  employeeId   String?
-  hoursTypeId  String?  // Simplicate hour type for hours entries
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subdomain   String   @default("scex")
+  apiKey      String?
+  apiSecret   String?
+  employeeId  String?
+  hoursTypeId String? // Simplicate hour type for hours entries
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model SimplicateMapping {
   id                  String   @id @default(cuid())
   userId              String
   user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  notionValue         String   // e.g., client name "Acme Corp" or work type "Development"
-  simplicateId        String   // e.g., project ID "project:abc123" or hourtype ID
-  simplicateServiceId String?  // project service ID (only for 'project' mappings)
-  mappingType         String   // 'project' | 'hourtype'
+  notionValue         String // e.g., client name "Acme Corp" or work type "Development"
+  simplicateId        String // e.g., project ID "project:abc123" or hourtype ID
+  simplicateServiceId String? // project service ID (only for 'project' mappings)
+  mappingType         String // 'project' | 'hourtype'
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 

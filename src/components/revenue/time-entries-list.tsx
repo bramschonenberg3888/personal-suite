@@ -35,6 +35,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { trpc } from '@/trpc/client';
 import { format, getWeek } from 'date-fns';
 import { usePersistedState } from '@/hooks/use-persisted-state';
+import { isFullySynced, isPushFailed } from '@/lib/finance/simplicate-status';
 
 export function TimeEntriesList() {
   const [selectedEntries, setSelectedEntries] = useState<Set<string>>(new Set());
@@ -88,8 +89,8 @@ export function TimeEntriesList() {
   });
 
   const getSyncStatus = useCallback((e: NonNullable<typeof entries>[number]) => {
-    if (e.simplicateHoursId) return 'synced';
-    if (e.simplicateStatus === 'failed') return 'failed';
+    if (isFullySynced(e)) return 'synced';
+    if (isPushFailed(e)) return 'failed';
     const isComplete =
       e.type === 'Kilometers'
         ? (e.kilometers ?? 0) > 0 && !!e.startTime && !!e.client
@@ -170,7 +171,7 @@ export function TimeEntriesList() {
   // Filter entries that can be pushed (complete and not already synced)
   const pushableEntries = useMemo(() => {
     return filteredEntries.filter((e) => {
-      if (e.simplicateHoursId) return false;
+      if (isFullySynced(e)) return false;
       if (!e.startTime || !e.client) return false;
       if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0;
       return !!e.hours;
@@ -179,10 +180,8 @@ export function TimeEntriesList() {
 
   // Group entries by sync status
   const entriesByStatus = useMemo(() => {
-    const synced = filteredEntries.filter((e) => e.simplicateHoursId);
-    const failed = filteredEntries.filter(
-      (e) => e.simplicateStatus === 'failed' && !e.simplicateHoursId
-    );
+    const synced = filteredEntries.filter(isFullySynced);
+    const failed = filteredEntries.filter(isPushFailed);
     const isEntryComplete = (e: (typeof filteredEntries)[number]) => {
       if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0 && !!e.startTime && !!e.client;
       return !!e.hours && !!e.startTime && !!e.client;
@@ -274,10 +273,8 @@ export function TimeEntriesList() {
   };
 
   const getYearStatusCounts = useCallback((yearEntries: NonNullable<typeof entries>) => {
-    const synced = yearEntries.filter((e) => e.simplicateHoursId).length;
-    const failed = yearEntries.filter(
-      (e) => e.simplicateStatus === 'failed' && !e.simplicateHoursId
-    ).length;
+    const synced = yearEntries.filter(isFullySynced).length;
+    const failed = yearEntries.filter(isPushFailed).length;
     const isEntryComplete = (e: (typeof yearEntries)[number]) => {
       if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0 && !!e.startTime && !!e.client;
       return !!e.hours && !!e.startTime && !!e.client;
@@ -667,8 +664,8 @@ export function TimeEntriesList() {
                         </TableRow>
                         {!isCollapsed &&
                           yearEntries.map((entry) => {
-                            const isSynced = !!entry.simplicateHoursId;
-                            const isFailed = entry.simplicateStatus === 'failed' && !isSynced;
+                            const isSynced = isFullySynced(entry);
+                            const isFailed = isPushFailed(entry);
                             const isIncomplete =
                               entry.type === 'Kilometers'
                                 ? (entry.kilometers ?? 0) <= 0 || !entry.startTime || !entry.client

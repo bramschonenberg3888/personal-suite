@@ -188,7 +188,13 @@ export function RevenueDashboard() {
   });
 
   const handleSync = () => {
-    syncMutation.mutate();
+    syncMutation.mutate(undefined, {
+      onError: (error) => {
+        if (error.data?.code === 'CONFLICT' && window.confirm(`${error.message}\n\nSync anyway?`)) {
+          syncMutation.mutate({ force: true });
+        }
+      },
+    });
   };
 
   const clearFilters = () => {

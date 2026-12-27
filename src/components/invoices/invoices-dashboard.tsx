@@ -53,8 +53,7 @@ import {
 import { trpc } from '@/trpc/client';
 import { getWeek } from 'date-fns';
 import { usePersistedState } from '@/hooks/use-persisted-state';
-
-const VAT_RATE = 0.21;
+import { VAT_RATE, quarterNumber, quarterOf } from '@/lib/finance/vat';
 
 const STATUS_COLORS: Record<string, string> = {
   betaald: '#10b981', // green - paid
@@ -144,7 +143,7 @@ export function InvoicesDashboard() {
       if (inv.invoiceDate) {
         const date = new Date(inv.invoiceDate);
         years.add(date.getFullYear());
-        quarters.add(`Q${Math.ceil((date.getMonth() + 1) / 3)}`);
+        quarters.add(quarterOf(date));
         months.add(date.getMonth() + 1);
         weeks.add(getWeek(date, { weekStartsOn: 1 }));
       }
@@ -167,7 +166,7 @@ export function InvoicesDashboard() {
         if (!inv.invoiceDate) return selectedYear === 'all';
         const date = new Date(inv.invoiceDate);
         const year = date.getFullYear();
-        const quarter = `Q${Math.ceil((date.getMonth() + 1) / 3)}`;
+        const quarter = quarterOf(date);
         const month = date.getMonth() + 1;
         const week = getWeek(date, { weekStartsOn: 1 });
 
@@ -351,7 +350,7 @@ export function InvoicesDashboard() {
         if (chartGroupBy === 'month') {
           key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         } else if (chartGroupBy === 'quarter') {
-          const quarter = Math.ceil((date.getMonth() + 1) / 3);
+          const quarter = quarterNumber(date);
           key = `${date.getFullYear()}-Q${quarter}`;
         } else {
           key = `${date.getFullYear()}`;
@@ -374,8 +373,8 @@ export function InvoicesDashboard() {
         current.setMonth(current.getMonth() + 1);
       }
     } else if (chartGroupBy === 'quarter') {
-      const startQ = Math.ceil((minDate.getMonth() + 1) / 3);
-      const endQ = Math.ceil((maxDate.getMonth() + 1) / 3);
+      const startQ = quarterNumber(minDate);
+      const endQ = quarterNumber(maxDate);
       let year = minDate.getFullYear();
       let quarter = startQ;
       while (year < maxDate.getFullYear() || (year === maxDate.getFullYear() && quarter <= endQ)) {
@@ -398,7 +397,13 @@ export function InvoicesDashboard() {
   }, [filteredInvoices, chartGroupBy]);
 
   const handleSync = () => {
-    syncMutation.mutate();
+    syncMutation.mutate(undefined, {
+      onError: (error) => {
+        if (error.data?.code === 'CONFLICT' && window.confirm(`${error.message}\n\nSync anyway?`)) {
+          syncMutation.mutate({ force: true });
+        }
+      },
+    });
   };
 
   const clearFilters = () => {

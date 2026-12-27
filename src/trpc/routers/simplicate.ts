@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
 import { createSimplicateClient, transformToSimplicateHours } from '@/lib/api/simplicate';
+import { SIMPLICATE_STATUS } from '@/lib/finance/simplicate-status';
 
 export const simplicateRouter = createTRPCRouter({
   // Connection management
@@ -366,8 +367,11 @@ export const simplicateRouter = createTRPCRouter({
       }[] = [];
 
       for (const entry of entries) {
+        const retryMileageOnly =
+          !!entry.simplicateHoursId && entry.simplicateStatus === SIMPLICATE_STATUS.mileageFailed;
+
         // Skip already synced entries
-        if (entry.simplicateHoursId) {
+        if (entry.simplicateHoursId && !retryMileageOnly) {
           results.push({
             entryId: entry.id,
             success: true,
@@ -426,6 +430,7 @@ export const simplicateRouter = createTRPCRouter({
 
           const dateStr = entryDate.toISOString().split('T')[0];
           let simplicateId: string;
+          let mileageError: string | null = null;
 
           if (isKilometersOnly) {
             // Push mileage only (no hours entry)
@@ -438,60 +443,95 @@ export const simplicateRouter = createTRPCRouter({
               note: entry.description ?? undefined,
             });
           } else {
-            // Push hours entry
-            const simplicateEntry = transformToSimplicateHours(
-              {
-                hours: entryHours!,
-                startTime: entryDate,
-                description: entry.description,
-                billable: entry.billable,
-              },
-              {
-                employeeId: connection.employeeId,
-                projectId: projectMapping.projectId,
-                projectServiceId: serviceId,
-                hourTypeId: connection.hoursTypeId,
-              }
-            );
+            if (retryMileageOnly) {
+              simplicateId = entry.simplicateHoursId!;
+            } else {
+              const simplicateEntry = transformToSimplicateHours(
+                {
+                  hours: entryHours!,
+                  startTime: entryDate,
+                  description: entry.description,
+                  billable: entry.billable,
+                },
+                {
+                  employeeId: connection.employeeId,
+                  projectId: projectMapping.projectId,
+                  projectServiceId: serviceId,
+                  hourTypeId: connection.hoursTypeId,
+                }
+              );
 
-            simplicateId = await client.postHours(simplicateEntry);
+              simplicateId = await client.postHours(simplicateEntry);
+
+              // Save the hours ID before anything else can fail, so a retry never posts the hours twice
+              await ctx.db.revenueEntry.update({
+                where: { id: entry.id },
+                data: {
+                  simplicateHoursId: simplicateId,
+                  simplicateSyncedAt: new Date(),
+                  simplicateStatus:
+                    entry.kilometers && entry.kilometers > 0
+                      ? SIMPLICATE_STATUS.mileageFailed
+                      : SIMPLICATE_STATUS.synced,
+                },
+              });
+            }
 
             // Push mileage if the entry also has kilometers
             if (entry.kilometers && entry.kilometers > 0) {
-              await new Promise((resolve) => setTimeout(resolve, 1000));
-              await client.postMileage({
-                employee_id: connection.employeeId,
-                project_id: projectMapping.projectId,
-                projectservice_id: serviceId,
-                mileage: entry.kilometers,
-                start_date: dateStr,
-                note: entry.description ?? undefined,
-                related_hours_id: simplicateId,
-              });
+              if (!retryMileageOnly) {
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+              }
+              try {
+                await client.postMileage({
+                  employee_id: connection.employeeId,
+                  project_id: projectMapping.projectId,
+                  projectservice_id: serviceId,
+                  mileage: entry.kilometers,
+                  start_date: dateStr,
+                  note: entry.description ?? undefined,
+                  related_hours_id: simplicateId,
+                });
+              } catch (error) {
+                mileageError = error instanceof Error ? error.message : 'Unknown error';
+              }
             }
           }
 
-          // Update entry with Simplicate ID
-          await ctx.db.revenueEntry.update({
-            where: { id: entry.id },
-            data: {
-              simplicateHoursId: simplicateId,
-              simplicateSyncedAt: new Date(),
-              simplicateStatus: 'synced',
-            },
-          });
-
-          results.push({
-            entryId: entry.id,
-            success: true,
-            simplicateId,
-          });
+          if (mileageError) {
+            await ctx.db.revenueEntry.update({
+              where: { id: entry.id },
+              data: { simplicateStatus: SIMPLICATE_STATUS.mileageFailed },
+            });
+            results.push({
+              entryId: entry.id,
+              success: false,
+              simplicateId,
+              error: `Hours pushed, but mileage failed: ${mileageError}`,
+            });
+          } else {
+            await ctx.db.revenueEntry.update({
+              where: { id: entry.id },
+              data: {
+                simplicateHoursId: simplicateId,
+                simplicateSyncedAt: new Date(),
+                simplicateStatus: SIMPLICATE_STATUS.synced,
+              },
+            });
+            results.push({
+              entryId: entry.id,
+              success: true,
+              simplicateId,
+            });
+          }
         } catch (error) {
-          // Mark as failed
+          // Nothing reached Simplicate, or the hours ID is already saved above
           await ctx.db.revenueEntry.update({
             where: { id: entry.id },
             data: {
-              simplicateStatus: 'failed',
+              simplicateStatus: retryMileageOnly
+                ? SIMPLICATE_STATUS.mileageFailed
+                : SIMPLICATE_STATUS.failed,
             },
           });
 

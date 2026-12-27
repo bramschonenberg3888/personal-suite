@@ -20,10 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Loader2 } from 'lucide-react';
-
-const VAT_RATE = 0.21;
-
-const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
+import { QUARTERS, btwQuarterSummary } from '@/lib/finance/vat';
 
 const QUARTER_LABELS: Record<string, string> = {
   Q1: 'Q1 (jan–mrt)',
@@ -78,15 +75,13 @@ export function BtwDashboard() {
 
     return QUARTERS.map((q) => {
       const revenueExclVat = revenueByQ.get(q) ?? 0;
-      const btw1a = revenueExclVat * VAT_RATE;
-      const revenueInclVat = revenueExclVat + btw1a;
       const c = costsByQ.get(q);
-      const regularVat = c?.regularVat ?? 0;
       const section4aVat = c?.section4aVat ?? 0;
-      // Voorbelasting 5b = regular costs BTW + 4a self-assessed BTW
-      const voorbelasting5b = regularVat + section4aVat;
-      // Te betalen = (1a + 4a) - 5b = btw1a + section4aVat - (regularVat + section4aVat) = btw1a - regularVat
-      const teBetalen = btw1a - regularVat;
+      const { btw1a, revenueInclVat, voorbelasting5b, teBetalen } = btwQuarterSummary({
+        revenueExclVat,
+        regularVat: c?.regularVat ?? 0,
+        section4aVat,
+      });
 
       return {
         q,

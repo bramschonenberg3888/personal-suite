@@ -3,6 +3,28 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
 import { validateNotionConnection, fetchAllTimeEntries } from '@/lib/api/notion';
 import { Prisma } from '@/generated/prisma/client';
+import { planSync, SyncGuardError } from '@/lib/finance/sync';
+import { buildRevenueWhere } from '@/lib/finance/where';
+import { quarterOf } from '@/lib/finance/vat';
+import { moneyToNumbers, sumDecimal, toCents, toDecimal, toNumber } from '@/lib/finance/money';
+
+const REVENUE_MONEY_FIELDS = ['rate', 'revenue', 'taxReservation', 'netIncome'] as const;
+const TARGET_MONEY_FIELDS = ['targetValue'] as const;
+
+function runSyncPlan<T extends { id: string }>(
+  localIds: string[],
+  entries: T[],
+  force: boolean | undefined
+) {
+  try {
+    return planSync(localIds, entries, { force });
+  } catch (error) {
+    if (error instanceof SyncGuardError) {
+      throw new TRPCError({ code: 'CONFLICT', message: error.message });
+    }
+    throw error;
+  }
+}
 
 export const revenueRouter = createTRPCRouter({
   // Connection management
@@ -36,99 +58,106 @@ export const revenueRouter = createTRPCRouter({
   }),
 
   // Sync from Notion
-  sync: protectedProcedure.mutation(async ({ ctx }) => {
-    const connection = await ctx.db.notionConnection.findUnique({
-      where: { userId: ctx.userId },
-    });
-
-    if (!connection?.revenueDatabaseId) {
-      throw new TRPCError({
-        code: 'PRECONDITION_FAILED',
-        message: 'No Notion connection configured. Please set up your database ID first.',
+  sync: protectedProcedure
+    .input(z.object({ force: z.boolean().optional() }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const connection = await ctx.db.notionConnection.findUnique({
+        where: { userId: ctx.userId },
       });
-    }
 
-    const entries = await fetchAllTimeEntries(connection.revenueDatabaseId);
+      if (!connection?.revenueDatabaseId) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'No Notion connection configured. Please set up your database ID first.',
+        });
+      }
 
-    // Collect all Notion page IDs from the fetched entries
-    const notionPageIds = new Set(entries.map((e) => e.id));
-
-    // Delete local entries that no longer exist in Notion
-    await ctx.db.revenueEntry.deleteMany({
-      where: {
-        userId: ctx.userId,
-        notionPageId: { notIn: [...notionPageIds] },
-      },
-    });
-
-    // Upsert all entries
-    for (const entry of entries) {
-      await ctx.db.revenueEntry.upsert({
-        where: { notionPageId: entry.id },
-        create: {
-          notionPageId: entry.id,
-          userId: ctx.userId,
-          description: entry.description,
-          kilometers: entry.kilometers,
-          minutes: entry.minutes,
-          hours: entry.hours,
-          billable: entry.billable,
-          startTime: entry.startTime,
-          endTime: entry.endTime,
-          breakMinutes: entry.breakMinutes,
-          client: entry.client,
-          type: entry.type,
-          rate: entry.rate,
-          revenue: entry.revenue,
-          taxReservation: entry.taxReservation,
-          netIncome: entry.netIncome,
-          year: entry.year,
-          quarter: entry.quarter,
-          month: entry.month,
-          monthNumber: entry.monthNumber,
-          week: entry.week,
-          invoiceNumber: entry.invoiceNumber,
-          invoiceDate: entry.invoiceDate,
-          invoiceStatus: entry.invoiceStatus,
-          clientType: entry.clientType,
-        },
-        update: {
-          description: entry.description,
-          kilometers: entry.kilometers,
-          minutes: entry.minutes,
-          hours: entry.hours,
-          billable: entry.billable,
-          startTime: entry.startTime,
-          endTime: entry.endTime,
-          breakMinutes: entry.breakMinutes,
-          client: entry.client,
-          type: entry.type,
-          rate: entry.rate,
-          revenue: entry.revenue,
-          taxReservation: entry.taxReservation,
-          netIncome: entry.netIncome,
-          year: entry.year,
-          quarter: entry.quarter,
-          month: entry.month,
-          monthNumber: entry.monthNumber,
-          week: entry.week,
-          invoiceNumber: entry.invoiceNumber,
-          invoiceDate: entry.invoiceDate,
-          invoiceStatus: entry.invoiceStatus,
-          clientType: entry.clientType,
-          syncedAt: new Date(),
-        },
+      const entries = await fetchAllTimeEntries(connection.revenueDatabaseId);
+      const local = await ctx.db.revenueEntry.findMany({
+        where: { userId: ctx.userId },
+        select: { notionPageId: true },
       });
-    }
+      const plan = runSyncPlan(
+        local.map((e) => e.notionPageId),
+        entries,
+        input?.force
+      );
 
-    // Update last sync timestamp
-    await ctx.db.notionConnection.update({
-      where: { userId: ctx.userId },
-      data: { revenueLastSyncAt: new Date() },
-    });
+      await ctx.db.$transaction(
+        async (tx) => {
+          await tx.revenueEntry.deleteMany({
+            where: { userId: ctx.userId, notionPageId: { in: plan.toDelete } },
+          });
 
-    return { synced: entries.length };
-  }),
+          for (const entry of plan.toUpsert) {
+            await tx.revenueEntry.upsert({
+              where: { notionPageId: entry.id },
+              create: {
+                notionPageId: entry.id,
+                userId: ctx.userId,
+                description: entry.description,
+                kilometers: entry.kilometers,
+                minutes: entry.minutes,
+                hours: entry.hours,
+                billable: entry.billable,
+                startTime: entry.startTime,
+                endTime: entry.endTime,
+                breakMinutes: entry.breakMinutes,
+                client: entry.client,
+                type: entry.type,
+                rate: toCents(entry.rate),
+                revenue: toCents(entry.revenue),
+                taxReservation: toCents(entry.taxReservation),
+                netIncome: toCents(entry.netIncome),
+                year: entry.year,
+                quarter: entry.quarter,
+                month: entry.month,
+                monthNumber: entry.monthNumber,
+                week: entry.week,
+                invoiceNumber: entry.invoiceNumber,
+                invoiceDate: entry.invoiceDate,
+                invoiceStatus: entry.invoiceStatus,
+                clientType: entry.clientType,
+              },
+              update: {
+                description: entry.description,
+                kilometers: entry.kilometers,
+                minutes: entry.minutes,
+                hours: entry.hours,
+                billable: entry.billable,
+                startTime: entry.startTime,
+                endTime: entry.endTime,
+                breakMinutes: entry.breakMinutes,
+                client: entry.client,
+                type: entry.type,
+                rate: toCents(entry.rate),
+                revenue: toCents(entry.revenue),
+                taxReservation: toCents(entry.taxReservation),
+                netIncome: toCents(entry.netIncome),
+                year: entry.year,
+                quarter: entry.quarter,
+                month: entry.month,
+                monthNumber: entry.monthNumber,
+                week: entry.week,
+                invoiceNumber: entry.invoiceNumber,
+                invoiceDate: entry.invoiceDate,
+                invoiceStatus: entry.invoiceStatus,
+                clientType: entry.clientType,
+                syncedAt: new Date(),
+              },
+            });
+          }
+
+          await tx.notionConnection.update({
+            where: { userId: ctx.userId },
+            data: { revenueLastSyncAt: new Date() },
+          });
+        },
+        { timeout: 60_000 }
+      );
+
+      return { synced: entries.length, deleted: plan.toDelete.length };
+    }),
 
   // Entry queries
   entries: createTRPCRouter({
@@ -146,33 +175,14 @@ export const revenueRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-        };
+        const where = buildRevenueWhere(ctx.userId, input);
 
-        if (input?.startDate || input?.endDate) {
-          where.startTime = {};
-          if (input.startDate) where.startTime.gte = input.startDate;
-          if (input.endDate) where.startTime.lte = input.endDate;
-        }
-
-        if (input?.clients && input.clients.length > 0) {
-          where.client = { in: input.clients };
-        }
-
-        if (input?.types && input.types.length > 0) {
-          where.type = { in: input.types };
-        }
-
-        if (input?.billable !== undefined) {
-          where.billable = input.billable;
-        }
-
-        return ctx.db.revenueEntry.findMany({
+        const rows = await ctx.db.revenueEntry.findMany({
           where,
           orderBy: { startTime: 'desc' },
           take: input?.limit,
         });
+        return rows.map((row) => moneyToNumbers(row, REVENUE_MONEY_FIELDS));
       }),
 
     kpis: protectedProcedure
@@ -188,32 +198,12 @@ export const revenueRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.startTime = {};
-          if (input.startDate) where.startTime.gte = input.startDate;
-          if (input.endDate) where.startTime.lte = input.endDate;
-        }
-
-        if (input?.clients && input.clients.length > 0) {
-          where.client = { in: input.clients };
-        }
-
-        if (input?.types && input.types.length > 0) {
-          where.type = { in: input.types };
-        }
-
-        if (input?.billable !== undefined) {
-          where.billable = input.billable;
-        }
+        const where = buildRevenueWhere(ctx.userId, input);
 
         const entries = await ctx.db.revenueEntry.findMany({ where });
 
-        const totalRevenue = entries.reduce((sum, e) => sum + (e.revenue ?? 0), 0);
-        const totalNetIncome = entries.reduce((sum, e) => sum + (e.netIncome ?? 0), 0);
+        const totalRevenue = toNumber(sumDecimal(entries.map((e) => e.revenue)));
+        const totalNetIncome = toNumber(sumDecimal(entries.map((e) => e.netIncome)));
         const totalHours = entries.reduce((sum, e) => sum + (e.hours ?? 0), 0);
         const totalKilometers = entries.reduce((sum, e) => sum + (e.kilometers ?? 0), 0);
         const billableEntries = entries.filter((e) => e.billable);
@@ -243,27 +233,7 @@ export const revenueRouter = createTRPCRouter({
         })
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-        };
-
-        if (input.startDate || input.endDate) {
-          where.startTime = {};
-          if (input.startDate) where.startTime.gte = input.startDate;
-          if (input.endDate) where.startTime.lte = input.endDate;
-        }
-
-        if (input.clients && input.clients.length > 0) {
-          where.client = { in: input.clients };
-        }
-
-        if (input.types && input.types.length > 0) {
-          where.type = { in: input.types };
-        }
-
-        if (input.billable !== undefined) {
-          where.billable = input.billable;
-        }
+        const where = buildRevenueWhere(ctx.userId, input);
 
         const entries = await ctx.db.revenueEntry.findMany({
           where,
@@ -271,7 +241,10 @@ export const revenueRouter = createTRPCRouter({
         });
 
         // Group entries by period
-        const grouped = new Map<string, { revenue: number; netIncome: number; hours: number }>();
+        const grouped = new Map<
+          string,
+          { revenue: Prisma.Decimal; netIncome: Prisma.Decimal; hours: number }
+        >();
 
         for (const entry of entries) {
           let key: string;
@@ -296,9 +269,13 @@ export const revenueRouter = createTRPCRouter({
               break;
           }
 
-          const current = grouped.get(key) ?? { revenue: 0, netIncome: 0, hours: 0 };
-          current.revenue += entry.revenue ?? 0;
-          current.netIncome += entry.netIncome ?? 0;
+          const current = grouped.get(key) ?? {
+            revenue: toDecimal(0),
+            netIncome: toDecimal(0),
+            hours: 0,
+          };
+          current.revenue = current.revenue.plus(toDecimal(entry.revenue));
+          current.netIncome = current.netIncome.plus(toDecimal(entry.netIncome));
           current.hours += entry.hours ?? 0;
           grouped.set(key, current);
         }
@@ -306,7 +283,9 @@ export const revenueRouter = createTRPCRouter({
         return Array.from(grouped.entries())
           .map(([period, data]) => ({
             period,
-            ...data,
+            revenue: toNumber(data.revenue),
+            netIncome: toNumber(data.netIncome),
+            hours: data.hours,
           }))
           .filter((d) => d.period !== 'Unknown');
       }),
@@ -323,33 +302,16 @@ export const revenueRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-          client: { not: null },
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.startTime = {};
-          if (input.startDate) where.startTime.gte = input.startDate;
-          if (input.endDate) where.startTime.lte = input.endDate;
-        }
-
-        if (input?.clients && input.clients.length > 0) {
-          where.client = { in: input.clients };
-        }
-
-        if (input?.billable !== undefined) {
-          where.billable = input.billable;
-        }
+        const where = buildRevenueWhere(ctx.userId, input, { base: { client: { not: null } } });
 
         const entries = await ctx.db.revenueEntry.findMany({ where });
 
-        const grouped = new Map<string, { revenue: number; hours: number }>();
+        const grouped = new Map<string, { revenue: Prisma.Decimal; hours: number }>();
 
         for (const entry of entries) {
           const client = entry.client ?? 'Unknown';
-          const current = grouped.get(client) ?? { revenue: 0, hours: 0 };
-          current.revenue += entry.revenue ?? 0;
+          const current = grouped.get(client) ?? { revenue: toDecimal(0), hours: 0 };
+          current.revenue = current.revenue.plus(toDecimal(entry.revenue));
           current.hours += entry.hours ?? 0;
           grouped.set(client, current);
         }
@@ -357,7 +319,8 @@ export const revenueRouter = createTRPCRouter({
         return Array.from(grouped.entries())
           .map(([client, data]) => ({
             client,
-            ...data,
+            revenue: toNumber(data.revenue),
+            hours: data.hours,
           }))
           .sort((a, b) => b.revenue - a.revenue);
       }),
@@ -374,33 +337,16 @@ export const revenueRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-          type: { not: null },
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.startTime = {};
-          if (input.startDate) where.startTime.gte = input.startDate;
-          if (input.endDate) where.startTime.lte = input.endDate;
-        }
-
-        if (input?.clients && input.clients.length > 0) {
-          where.client = { in: input.clients };
-        }
-
-        if (input?.billable !== undefined) {
-          where.billable = input.billable;
-        }
+        const where = buildRevenueWhere(ctx.userId, input, { base: { type: { not: null } } });
 
         const entries = await ctx.db.revenueEntry.findMany({ where });
 
-        const grouped = new Map<string, { revenue: number; hours: number }>();
+        const grouped = new Map<string, { revenue: Prisma.Decimal; hours: number }>();
 
         for (const entry of entries) {
           const type = entry.type ?? 'Unknown';
-          const current = grouped.get(type) ?? { revenue: 0, hours: 0 };
-          current.revenue += entry.revenue ?? 0;
+          const current = grouped.get(type) ?? { revenue: toDecimal(0), hours: 0 };
+          current.revenue = current.revenue.plus(toDecimal(entry.revenue));
           current.hours += entry.hours ?? 0;
           grouped.set(type, current);
         }
@@ -408,7 +354,8 @@ export const revenueRouter = createTRPCRouter({
         return Array.from(grouped.entries())
           .map(([type, data]) => ({
             type,
-            ...data,
+            revenue: toNumber(data.revenue),
+            hours: data.hours,
           }))
           .sort((a, b) => b.revenue - a.revenue);
       }),
@@ -437,24 +384,10 @@ export const revenueRouter = createTRPCRouter({
           .optional()
       )
       .query(async ({ ctx, input }) => {
-        const where: Prisma.RevenueEntryWhereInput = {
-          userId: ctx.userId,
-          invoiceNumber: { not: null },
-        };
-
-        if (input?.startDate || input?.endDate) {
-          where.invoiceDate = {};
-          if (input.startDate) where.invoiceDate.gte = input.startDate;
-          if (input.endDate) where.invoiceDate.lte = input.endDate;
-        }
-
-        if (input?.statuses && input.statuses.length > 0) {
-          where.invoiceStatus = { in: input.statuses };
-        }
-
-        if (input?.clientTypes && input.clientTypes.length > 0) {
-          where.clientType = { in: input.clientTypes };
-        }
+        const where = buildRevenueWhere(ctx.userId, input, {
+          dateField: 'invoiceDate',
+          base: { invoiceNumber: { not: null } },
+        });
 
         const entries = await ctx.db.revenueEntry.findMany({ where });
 
@@ -462,8 +395,8 @@ export const revenueRouter = createTRPCRouter({
         const grouped = new Map<
           string,
           {
-            revenue: number;
-            taxReservation: number;
+            revenue: Prisma.Decimal;
+            taxReservation: Prisma.Decimal;
             clientType: string | null;
             invoiceStatus: string | null;
             invoiceDate: Date | null;
@@ -474,15 +407,15 @@ export const revenueRouter = createTRPCRouter({
         for (const entry of entries) {
           const invoiceNumber = entry.invoiceNumber!;
           const current = grouped.get(invoiceNumber) ?? {
-            revenue: 0,
-            taxReservation: 0,
+            revenue: toDecimal(0),
+            taxReservation: toDecimal(0),
             clientType: entry.clientType,
             invoiceStatus: entry.invoiceStatus,
             invoiceDate: entry.invoiceDate,
             entryCount: 0,
           };
-          current.revenue += entry.revenue ?? 0;
-          current.taxReservation += entry.taxReservation ?? 0;
+          current.revenue = current.revenue.plus(toDecimal(entry.revenue));
+          current.taxReservation = current.taxReservation.plus(toDecimal(entry.taxReservation));
           current.entryCount += 1;
           grouped.set(invoiceNumber, current);
         }
@@ -491,6 +424,8 @@ export const revenueRouter = createTRPCRouter({
           .map(([invoiceNumber, data]) => ({
             invoiceNumber,
             ...data,
+            revenue: toNumber(data.revenue),
+            taxReservation: toNumber(data.taxReservation),
           }))
           .sort((a, b) => {
             // Sort by invoice date descending (newest first)
@@ -515,24 +450,29 @@ export const revenueRouter = createTRPCRouter({
       // Group by year (from work date, not invoice date)
       const grouped = new Map<
         number,
-        { revenue: number; taxReservation: number; entryCount: number }
+        { revenue: Prisma.Decimal; taxReservation: Prisma.Decimal; entryCount: number }
       >();
 
       for (const entry of entries) {
         const year = entry.year ?? 0;
         const current = grouped.get(year) ?? {
-          revenue: 0,
-          taxReservation: 0,
+          revenue: toDecimal(0),
+          taxReservation: toDecimal(0),
           entryCount: 0,
         };
-        current.revenue += entry.revenue ?? 0;
-        current.taxReservation += entry.taxReservation ?? 0;
+        current.revenue = current.revenue.plus(toDecimal(entry.revenue));
+        current.taxReservation = current.taxReservation.plus(toDecimal(entry.taxReservation));
         current.entryCount += 1;
         grouped.set(year, current);
       }
 
       return Array.from(grouped.entries())
-        .map(([year, data]) => ({ year, ...data }))
+        .map(([year, data]) => ({
+          year,
+          revenue: toNumber(data.revenue),
+          taxReservation: toNumber(data.taxReservation),
+          entryCount: data.entryCount,
+        }))
         .sort((a, b) => b.year - a.year);
     }),
 
@@ -563,22 +503,22 @@ export const revenueRouter = createTRPCRouter({
         orderBy: { invoiceDate: 'asc' },
       });
 
-      const grouped = new Map<string, { year: number; quarter: string; revenue: number }>();
+      const grouped = new Map<string, { year: number; quarter: string; revenue: Prisma.Decimal }>();
 
       for (const entry of entries) {
         const date = new Date(entry.invoiceDate!);
         const year = date.getFullYear();
-        const quarter = `Q${Math.ceil((date.getMonth() + 1) / 3)}`;
+        const quarter = quarterOf(date);
         const key = `${year} ${quarter}`;
 
-        const current = grouped.get(key) ?? { year, quarter, revenue: 0 };
-        current.revenue += entry.revenue ?? 0;
+        const current = grouped.get(key) ?? { year, quarter, revenue: toDecimal(0) };
+        current.revenue = current.revenue.plus(toDecimal(entry.revenue));
         grouped.set(key, current);
       }
 
-      const data = Array.from(grouped.values()).sort((a, b) =>
-        a.year !== b.year ? a.year - b.year : a.quarter.localeCompare(b.quarter)
-      );
+      const data = Array.from(grouped.values())
+        .map((d) => ({ ...d, revenue: toNumber(d.revenue) }))
+        .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.quarter.localeCompare(b.quarter)));
 
       const years = [...new Set(data.map((d) => d.year))].sort((a, b) => b - a);
 
@@ -589,7 +529,7 @@ export const revenueRouter = createTRPCRouter({
   // Target management
   targets: createTRPCRouter({
     get: protectedProcedure.input(z.object({ year: z.number() })).query(async ({ ctx, input }) => {
-      return ctx.db.revenueTarget.findUnique({
+      const target = await ctx.db.revenueTarget.findUnique({
         where: {
           userId_year: {
             userId: ctx.userId,
@@ -597,13 +537,15 @@ export const revenueRouter = createTRPCRouter({
           },
         },
       });
+      return target ? moneyToNumbers(target, TARGET_MONEY_FIELDS) : null;
     }),
 
     list: protectedProcedure.query(async ({ ctx }) => {
-      return ctx.db.revenueTarget.findMany({
+      const targets = await ctx.db.revenueTarget.findMany({
         where: { userId: ctx.userId },
         orderBy: { year: 'desc' },
       });
+      return targets.map((target) => moneyToNumbers(target, TARGET_MONEY_FIELDS));
     }),
 
     upsert: protectedProcedure
@@ -615,7 +557,7 @@ export const revenueRouter = createTRPCRouter({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        return ctx.db.revenueTarget.upsert({
+        const target = await ctx.db.revenueTarget.upsert({
           where: {
             userId_year: {
               userId: ctx.userId,
@@ -625,20 +567,21 @@ export const revenueRouter = createTRPCRouter({
           create: {
             userId: ctx.userId,
             year: input.year,
-            targetValue: input.targetValue,
+            targetValue: toCents(input.targetValue),
             notes: input.notes,
           },
           update: {
-            targetValue: input.targetValue,
+            targetValue: toCents(input.targetValue),
             notes: input.notes,
           },
         });
+        return moneyToNumbers(target, TARGET_MONEY_FIELDS);
       }),
 
     delete: protectedProcedure
       .input(z.object({ year: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        return ctx.db.revenueTarget.delete({
+        const target = await ctx.db.revenueTarget.delete({
           where: {
             userId_year: {
               userId: ctx.userId,
@@ -646,6 +589,7 @@ export const revenueRouter = createTRPCRouter({
             },
           },
         });
+        return moneyToNumbers(target, TARGET_MONEY_FIELDS);
       }),
 
     // Get comprehensive target analytics for a year
@@ -679,21 +623,26 @@ export const revenueRouter = createTRPCRouter({
         const currentMonth = now.getMonth() + 1; // 1-indexed
         const isCurrentYear = input.year === currentYear;
 
+        const targetValue = toNumber(target.targetValue);
+
         // Calculate total revenue achieved
-        const totalRevenue = entries.reduce((sum, e) => sum + (e.revenue ?? 0), 0);
+        const totalRevenue = toNumber(sumDecimal(entries.map((e) => e.revenue)));
 
         // Calculate revenue by month
-        const monthlyRevenue = new Map<number, number>();
+        const monthlyRevenueExact = new Map<number, Prisma.Decimal>();
         for (const entry of entries) {
           if (entry.monthNumber) {
-            const current = monthlyRevenue.get(entry.monthNumber) ?? 0;
-            monthlyRevenue.set(entry.monthNumber, current + (entry.revenue ?? 0));
+            const current = toDecimal(monthlyRevenueExact.get(entry.monthNumber));
+            monthlyRevenueExact.set(entry.monthNumber, current.plus(toDecimal(entry.revenue)));
           }
         }
+        const monthlyRevenue = new Map<number, number>(
+          [...monthlyRevenueExact].map(([month, revenue]) => [month, toNumber(revenue)])
+        );
 
         // Progress calculations
-        const progressPercent = (totalRevenue / target.targetValue) * 100;
-        const remainingTarget = Math.max(0, target.targetValue - totalRevenue);
+        const progressPercent = (totalRevenue / targetValue) * 100;
+        const remainingTarget = Math.max(0, targetValue - totalRevenue);
 
         // Time-based calculations
         const totalMonths = 12;
@@ -709,7 +658,7 @@ export const revenueRouter = createTRPCRouter({
           : 12;
 
         // Expected revenue at this point (linear distribution, fractional)
-        const expectedRevenue = (target.targetValue / totalMonths) * fractionalElapsedMonths;
+        const expectedRevenue = (targetValue / totalMonths) * fractionalElapsedMonths;
         const paceVariance = totalRevenue - expectedRevenue;
         const isOnPace = paceVariance >= 0;
 
@@ -717,7 +666,7 @@ export const revenueRouter = createTRPCRouter({
         const requiredMonthlyAverage = remainingMonths > 0 ? remainingTarget / remainingMonths : 0;
 
         // Original monthly target (static)
-        const originalMonthlyTarget = target.targetValue / totalMonths;
+        const originalMonthlyTarget = targetValue / totalMonths;
 
         // Projected year-end revenue based on current pace (fractional)
         const monthlyAverageActual =
@@ -779,7 +728,7 @@ export const revenueRouter = createTRPCRouter({
           for (let m = startMonth; m <= endMonth; m++) {
             actual += monthlyRevenue.get(m) ?? 0;
           }
-          const quarterTarget = target.targetValue / 4;
+          const quarterTarget = targetValue / 4;
 
           return {
             quarter: `Q${quarter}`,
@@ -836,7 +785,7 @@ export const revenueRouter = createTRPCRouter({
         ];
 
         return {
-          target: target.targetValue,
+          target: targetValue,
           notes: target.notes,
           year: input.year,
 
@@ -866,8 +815,8 @@ export const revenueRouter = createTRPCRouter({
 
           // Projections
           projectedYearEnd,
-          projectedVsTarget: projectedYearEnd - target.targetValue,
-          willMeetTarget: projectedYearEnd >= target.targetValue,
+          projectedVsTarget: projectedYearEnd - targetValue,
+          willMeetTarget: projectedYearEnd >= targetValue,
 
           // Averages
           monthlyAverageActual,
