@@ -12,7 +12,7 @@ test.describe('tRPC API', () => {
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toContain('application/json');
     const data = await response.json();
-    expect(Array.isArray(data.result.data)).toBe(true);
+    expect(Array.isArray(data.result.data.json)).toBe(true);
   });
 
   test('returns an error for a non-existent procedure', async ({ request }) => {
@@ -20,7 +20,7 @@ test.describe('tRPC API', () => {
 
     const data = await response.json();
     expect(data.error).toBeDefined();
-    expect(data.error.message).toBeDefined();
+    expect(data.error.json.message).toBeDefined();
   });
 
   test('rejects invalid input without crashing', async ({ request }) => {
