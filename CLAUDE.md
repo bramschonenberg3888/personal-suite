@@ -2,23 +2,25 @@
 
 # personal-suite
 
-Single-user personal dashboard: freelance revenue/costs synced from Notion (pushed on to Simplicate as hours), stock/ETF portfolio, Dutch supermarket price tracking, and an Excalidraw canvas. Portfolio and shopper are throwaway experiments (labelled `[TEST]` in the nav) — don't build on them.
+Single-user personal dashboard: freelance revenue/costs synced from Notion (pushed on to Simplicate as hours) and an Excalidraw canvas. Binds to `127.0.0.1` only (`-H 127.0.0.1` in the `dev`/`start` scripts).
 
 ## What each tRPC router owns
 
-- `portfolio` — holdings + quotes/news (Yahoo Finance), ISIN→ticker (OpenFIGI), ETF look-through (JustETF)
 - `revenue` — Notion time entries → `RevenueEntry`, KPIs, targets, projections
 - `costs` — Notion cost entries → `CostEntry` with VAT-per-quarter sections
 - `invoiceUpload` — PDF/image → Claude structured extraction → Notion + local `CostEntry`
 - `simplicate` — pulls projects/services/employees, pushes revenue entries as hours + mileage
-- `shopper` — Albert Heijn + Jumbo search, price history, comparison groups
 - `drawing` — Excalidraw scenes, folders, embedded files, libraries
 
 Pages are client components calling tRPC; there are no server-component DB reads.
 
 ## Gotchas / invariants
 
-- **No real auth.** `createTRPCContext` hardcodes `DEFAULT_USER_ID = 'default-user'` and auto-creates that user; `protectedProcedure` is a pass-through. NextAuth is wired but unused — never assume a session exists.
+- **No auth.** `createTRPCContext` hardcodes `DEFAULT_USER_ID = 'default-user'` and auto-creates that user; `protectedProcedure` is a pass-through. Never assume a session exists.
+- **Schema changes go through migrations, never `db push` / `migrate dev`.** Edit `schema.prisma` → `bun db:migration:new <name>` (writes SQL, doesn't apply) → review → `bun db:migrate` (`migrate deploy`) → `bun db:generate`.
+- **Money columns are `Decimal(12,2)`.** Sum with `sumDecimal`/`toDecimal`, write with `toCents` (rounds half-up from a float's decimal form), and convert with `toNumber`/`moneyToNumbers` at router output — the UI only sees numbers (`src/lib/finance/money.ts`).
+- **Notion sync refuses mass deletes** (`src/lib/finance/sync.ts`): 0 entries from Notion with local rows, or >20% deletes, throws `CONFLICT` unless `force`; the UI asks before retrying with force.
+- **Notion uses API `2025-09-03`**: rows/schema live on the database's first data source (`getDataSourceId` in `src/lib/api/notion.ts`, cached).
 - **Prisma client is generated to `src/generated/prisma`** (custom `output`). Import `@/generated/prisma/client`, never `@prisma/client`. Run `bun db:generate` after any schema edit or types silently go stale.
 - **`schema.prisma` has no `datasource.url`** — `prisma.config.ts` injects it from `.env` via `dotenv/config`. Prisma CLI commands fail unless `DATABASE_URL` is in `.env`.
 - **Postgres runs on host port 5433** (compose maps `5433:5432`, container `personal-suite-db`), so `DATABASE_URL` is not the default 5432.
@@ -28,7 +30,6 @@ Pages are client components calling tRPC; there are no server-component DB reads
 - **Vitest inlines `zod`** (`server.deps.inline`) for ESM interop; changing zod version/config breaks unit tests before any app code does.
 - **The 1-second `setTimeout` between Simplicate pushes is deliberate rate-limiting** (`src/lib/api/simplicate.ts`, `routers/simplicate.ts`) — removing it causes 429s mid-sync.
 - **Server action body limit is 10mb** (`next.config.ts`) — invoice uploads are base64, so larger files fail at the boundary.
-- **JustETF and both supermarket clients scrape/consume undocumented endpoints** — they break from upstream HTML/API changes, not from our code; treat parse failures as expected and degrade gracefully.
 - **Credentials live in the DB, not env**: `NotionConnection` (database IDs) and `SimplicateConnection` (apiKey/apiSecret/employeeId). Only `NOTION_API_KEY` and `ANTHROPIC_API_KEY` are env vars, both optional.
 - **`bunx eslint . --fix` runs on pre-commit** (husky), so files can change during commit.
 - Folder path traversal in `drawing` stops at 50 levels to guard corrupted `parentId` chains; deleting a folder cascades subfolders but sets drawings' `folderId` to null.
