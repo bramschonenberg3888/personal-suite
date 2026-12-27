@@ -31,11 +31,14 @@ bun dev              # http://127.0.0.1:3000
 
 `.env` in the project root:
 
-| Variable            | Required | Purpose                                                             |
-| ------------------- | -------- | ------------------------------------------------------------------- |
-| `DATABASE_URL`      | yes      | e.g. `postgresql://postgres:postgres@localhost:5433/personal_suite` |
-| `NOTION_API_KEY`    | no       | Notion integration token for revenue/cost sync                      |
-| `ANTHROPIC_API_KEY` | no       | Invoice extraction                                                  |
+| Variable            | Required | Purpose                                                                   |
+| ------------------- | -------- | ------------------------------------------------------------------------- |
+| `DATABASE_URL`      | yes      | e.g. `postgresql://postgres:postgres@localhost:5433/personal_suite`       |
+| `POSTGRES_PASSWORD` | yes      | Password for the Postgres container; must match the one in `DATABASE_URL` |
+| `NOTION_API_KEY`    | no       | Notion integration token for revenue/cost sync                            |
+| `ANTHROPIC_API_KEY` | no       | Invoice extraction                                                        |
+
+The Postgres container only listens on `127.0.0.1:5433`, and `docker compose` refuses to start without `POSTGRES_PASSWORD`.
 
 Notion database IDs and Simplicate credentials are stored in the database (set them in the app), not in env.
 
