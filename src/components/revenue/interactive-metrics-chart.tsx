@@ -487,7 +487,7 @@ export function InteractiveMetricsChart({
       );
     }
 
-    const commonProps = {
+    const commonProps: { data: Record<string, unknown>[]; margin: Record<string, number> } = {
       data: displayData,
       margin: { top: 10, right: 30, left: 0, bottom: 0 },
     };
@@ -505,8 +505,10 @@ export function InteractiveMetricsChart({
     };
 
     const tooltipProps = {
-      formatter: (value: number | undefined, name: string | undefined) => {
-        if (value === undefined) return '';
+      formatter: (rawValue: unknown, rawName: unknown) => {
+        if (rawValue == null) return '';
+        const value = Number(rawValue);
+        const name = rawName == null ? undefined : String(rawName);
         // In YoY mode, name is like "2024" or "2023"
         if (isYoyActive) {
           return formatValue(value, metric);

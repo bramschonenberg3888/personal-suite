@@ -1,9 +1,6 @@
-import { Client, isFullDatabase, isFullPage } from '@notionhq/client';
-import type {
-  CreatePageParameters,
-  PageObjectResponse,
-} from '@notionhq/client/build/src/api-endpoints';
-import { env } from '@/env';
+import { isFullPage } from '@notionhq/client';
+import type { CreatePageParameters, PageObjectResponse } from '@notionhq/client';
+import { getDataSourceId, getDataSourceProperties, getNotionClient } from '@/lib/api/notion';
 
 // Dutch property names → internal field names mapping
 const COSTS_PROPERTY_MAP = {
@@ -29,13 +26,6 @@ export interface CostEntry {
   description: string | null;
   vatRemarks: string | null;
   vatSection: string | null;
-}
-
-function getNotionClient(): Client {
-  if (!env.NOTION_API_KEY) {
-    throw new Error('NOTION_API_KEY is not configured');
-  }
-  return new Client({ auth: env.NOTION_API_KEY });
 }
 
 function extractPropertyValue(
@@ -116,17 +106,17 @@ export async function validateCostsConnection(databaseId: string): Promise<{
 }> {
   try {
     const notion = getNotionClient();
-    const database = await notion.databases.retrieve({ database_id: databaseId });
+    const properties = await getDataSourceProperties(notion, databaseId);
 
     // Check which expected properties exist
-    if (!isFullDatabase(database)) {
+    if (!properties) {
       return {
         valid: false,
         error: 'Unable to access database properties. Make sure you have the correct permissions.',
       };
     }
 
-    const existingProps = Object.keys(database.properties);
+    const existingProps = Object.keys(properties);
     const expectedProps = Object.keys(COSTS_PROPERTY_MAP);
     const foundProps = expectedProps.filter((prop) => existingProps.includes(prop));
 
@@ -153,9 +143,9 @@ export async function getWritableProperties(databaseId: string): Promise<Map<str
   if (cached) return cached;
 
   const notion = getNotionClient();
-  const database = await notion.databases.retrieve({ database_id: databaseId });
+  const properties = await getDataSourceProperties(notion, databaseId);
 
-  if (!isFullDatabase(database)) {
+  if (!properties) {
     throw new Error('Unable to access database properties');
   }
 
@@ -169,7 +159,7 @@ export async function getWritableProperties(databaseId: string): Promise<Map<str
   ]);
 
   const writable = new Map<string, string>();
-  for (const [name, prop] of Object.entries(database.properties)) {
+  for (const [name, prop] of Object.entries(properties)) {
     if (!readOnlyTypes.has(prop.type)) {
       writable.set(name, prop.type);
     }
@@ -218,7 +208,7 @@ export async function createCostEntryInNotion(
   }
 
   const page = await notion.pages.create({
-    parent: { database_id: databaseId },
+    parent: { type: 'data_source_id', data_source_id: await getDataSourceId(notion, databaseId) },
     properties,
   });
 
@@ -227,14 +217,15 @@ export async function createCostEntryInNotion(
 
 export async function fetchAllCostEntries(databaseId: string): Promise<CostEntry[]> {
   const notion = getNotionClient();
+  const dataSourceId = await getDataSourceId(notion, databaseId);
   const entries: CostEntry[] = [];
 
   let hasMore = true;
   let cursor: string | undefined;
 
   while (hasMore) {
-    const response = await notion.databases.query({
-      database_id: databaseId,
+    const response = await notion.dataSources.query({
+      data_source_id: dataSourceId,
       start_cursor: cursor,
       page_size: 100,
       sorts: [

@@ -1,4 +1,4 @@
-import { generateObject } from 'ai';
+import { generateText, Output } from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod';
 import { env } from '@/env';
@@ -75,22 +75,19 @@ export async function parseInvoice(fileBase64: string, mimeType: string): Promis
           },
         ];
 
-  const result = await generateObject({
-    model: getAnthropicClient()('claude-sonnet-4-6'),
-    schema: parsedInvoiceSchema,
+  const result = await generateText({
+    model: getAnthropicClient()('claude-sonnet-5-6'),
+    output: Output.object({ schema: parsedInvoiceSchema }),
+    instructions:
+      'You are an expert invoice data extractor for a Dutch freelancer. ' +
+      'Extract structured data from the provided invoice document. ' +
+      'BTW is the Dutch term for VAT. ' +
+      'Amounts should be in euros. ' +
+      'For vatSection: set to "4a" if the supplier is based outside the EU (e.g. US, UK, or other non-EU countries) — these invoices typically have no VAT charged and Dutch reverse-charge rules apply. ' +
+      'Set vatSection to "5b Voorbelasting" for standard EU supplier invoices that include VAT. ' +
+      'If a field is not clearly present in the document, omit it rather than guessing. ' +
+      'Set the confidence score based on how clearly the information was present in the document.',
     messages: [
-      {
-        role: 'system' as const,
-        content:
-          'You are an expert invoice data extractor for a Dutch freelancer. ' +
-          'Extract structured data from the provided invoice document. ' +
-          'BTW is the Dutch term for VAT. ' +
-          'Amounts should be in euros. ' +
-          'For vatSection: set to "4a" if the supplier is based outside the EU (e.g. US, UK, or other non-EU countries) — these invoices typically have no VAT charged and Dutch reverse-charge rules apply. ' +
-          'Set vatSection to "5b Voorbelasting" for standard EU supplier invoices that include VAT. ' +
-          'If a field is not clearly present in the document, omit it rather than guessing. ' +
-          'Set the confidence score based on how clearly the information was present in the document.',
-      },
       {
         role: 'user' as const,
         content: [
@@ -102,5 +99,5 @@ export async function parseInvoice(fileBase64: string, mimeType: string): Promis
     temperature: 0.1,
   });
 
-  return result.object;
+  return result.output;
 }

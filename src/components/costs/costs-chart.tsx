@@ -114,7 +114,7 @@ export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps)
     };
 
     const tooltipProps = {
-      formatter: (value: number | undefined) => (value !== undefined ? formatCurrency(value) : ''),
+      formatter: (value: unknown) => (value != null ? formatCurrency(Number(value)) : ''),
       contentStyle: {
         backgroundColor: 'hsl(var(--card))',
         border: '1px solid hsl(var(--border))',

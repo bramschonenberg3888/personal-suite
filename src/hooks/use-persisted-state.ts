@@ -29,6 +29,8 @@ export function usePersistedState<T>(
         const parsed = JSON.parse(stored) as T;
         // Only update if different from default to avoid unnecessary re-renders
         if (JSON.stringify(parsed) !== JSON.stringify(defaultValue)) {
+          // Reading localStorage must wait until after mount to keep SSR hydration consistent
+          // eslint-disable-next-line react-hooks/set-state-in-effect
           setState(parsed);
         }
       }

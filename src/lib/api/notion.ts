@@ -1,5 +1,5 @@
-import { Client, isFullDatabase, isFullPage } from '@notionhq/client';
-import type { PageObjectResponse } from '@notionhq/client/build/src/api-endpoints';
+import { Client, isFullDataSource, isFullDatabase, isFullPage } from '@notionhq/client';
+import type { PageObjectResponse } from '@notionhq/client';
 import { env } from '@/env';
 
 // Dutch property names → internal field names mapping
@@ -55,11 +55,40 @@ export interface TimeEntry {
   clientType: string | null;
 }
 
-function getNotionClient(): Client {
+export const NOTION_API_VERSION = '2025-09-03';
+
+export function getNotionClient(): Client {
   if (!env.NOTION_API_KEY) {
     throw new Error('NOTION_API_KEY is not configured');
   }
-  return new Client({ auth: env.NOTION_API_KEY });
+  return new Client({ auth: env.NOTION_API_KEY, notionVersion: NOTION_API_VERSION });
+}
+
+const dataSourceIdCache = new Map<string, string>();
+
+// Since API 2025-09-03 a database holds data sources; rows and schema live on the data source
+export async function getDataSourceId(notion: Client, databaseId: string): Promise<string> {
+  const cached = dataSourceIdCache.get(databaseId);
+  if (cached) return cached;
+
+  const database = await notion.databases.retrieve({ database_id: databaseId });
+  const dataSourceId = isFullDatabase(database) ? database.data_sources[0]?.id : undefined;
+  if (!dataSourceId) {
+    throw new Error('Unable to access the database. Make sure it is shared with your integration.');
+  }
+
+  dataSourceIdCache.set(databaseId, dataSourceId);
+  return dataSourceId;
+}
+
+export async function getDataSourceProperties(
+  notion: Client,
+  databaseId: string
+): Promise<Record<string, { type: string }> | null> {
+  const dataSource = await notion.dataSources.retrieve({
+    data_source_id: await getDataSourceId(notion, databaseId),
+  });
+  return isFullDataSource(dataSource) ? dataSource.properties : null;
 }
 
 interface ExtractedValue {
@@ -196,17 +225,17 @@ export async function validateNotionConnection(databaseId: string): Promise<{
 }> {
   try {
     const notion = getNotionClient();
-    const database = await notion.databases.retrieve({ database_id: databaseId });
+    const properties = await getDataSourceProperties(notion, databaseId);
 
     // Check which expected properties exist
-    if (!isFullDatabase(database)) {
+    if (!properties) {
       return {
         valid: false,
         error: 'Unable to access database properties. Make sure you have the correct permissions.',
       };
     }
 
-    const existingProps = Object.keys(database.properties);
+    const existingProps = Object.keys(properties);
     const expectedProps = Object.keys(PROPERTY_MAP);
     const foundProps = expectedProps.filter((prop) => existingProps.includes(prop));
 
@@ -277,14 +306,15 @@ async function resolvePageTitles(notion: Client, pageIds: string[]): Promise<Map
 
 export async function fetchAllTimeEntries(databaseId: string): Promise<TimeEntry[]> {
   const notion = getNotionClient();
+  const dataSourceId = await getDataSourceId(notion, databaseId);
   const parsedEntries: ParsedEntry[] = [];
 
   let hasMore = true;
   let cursor: string | undefined;
 
   while (hasMore) {
-    const response = await notion.databases.query({
-      database_id: databaseId,
+    const response = await notion.dataSources.query({
+      data_source_id: dataSourceId,
       start_cursor: cursor,
       page_size: 100,
       sorts: [
