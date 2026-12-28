@@ -16,6 +16,12 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -79,7 +85,7 @@
   /* Status colors */
   --success: oklch(0.52 0.15 145);
   --success-foreground: oklch(1 0 0);
-  --warning: oklch(0.75 0.18 70);
+  --warning: oklch(0.64 0.17 55);
   --warning-foreground: oklch(1 0 0);
   --info: oklch(0.623 0.214 259.815);
   --info-foreground: oklch(1 0 0);

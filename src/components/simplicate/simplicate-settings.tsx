@@ -22,7 +22,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 
 // Form state type for tracking edits
 interface ConnectionFormState {
@@ -42,9 +43,10 @@ function ServiceName({
   serviceId: string;
   isConnected: boolean;
 }) {
-  const { data: services } = trpc.simplicate.services.list.useQuery(
-    { projectId },
-    { enabled: isConnected }
+  const trpc = useTRPC();
+
+  const { data: services } = useQuery(
+    trpc.simplicate.services.list.queryOptions({ projectId }, { enabled: isConnected })
   );
   const service = services?.find((s) => s.id === serviceId);
   if (service) return <>{service.name}</>;
@@ -52,7 +54,9 @@ function ServiceName({
 }
 
 export function SimplicateSettings() {
-  const utils = trpc.useUtils();
+  const trpc = useTRPC();
+
+  const queryClient = useQueryClient();
 
   // Track form edits separately from server state
   const [formEdits, setFormEdits] = useState<Partial<ConnectionFormState>>({});
@@ -65,62 +69,73 @@ export function SimplicateSettings() {
   });
 
   // Queries
-  const { data: connection, isLoading: connectionLoading } =
-    trpc.simplicate.connection.get.useQuery();
+  const { data: connection, isLoading: connectionLoading } = useQuery(
+    trpc.simplicate.connection.get.queryOptions()
+  );
 
   const {
     data: connectionTest,
     refetch: testConnection,
     isFetching: testingConnection,
-  } = trpc.simplicate.connection.test.useQuery(undefined, {
-    enabled: false,
-  });
-
-  const { data: projects, isLoading: projectsLoading } = trpc.simplicate.projects.list.useQuery(
-    undefined,
-    { enabled: !!connection?.isConfigured }
+  } = useQuery(
+    trpc.simplicate.connection.test.queryOptions(undefined, {
+      enabled: false,
+    })
   );
 
-  const { data: services, isLoading: servicesLoading } = trpc.simplicate.services.list.useQuery(
-    { projectId: newProjectMapping.projectId },
-    { enabled: !!newProjectMapping.projectId && !!connection?.isConfigured }
+  const { data: projects, isLoading: projectsLoading } = useQuery(
+    trpc.simplicate.projects.list.queryOptions(undefined, { enabled: !!connection?.isConfigured })
   );
 
-  const { data: hourTypes, isLoading: hourTypesLoading } = trpc.simplicate.hourTypes.list.useQuery(
-    undefined,
-    { enabled: !!connection?.isConfigured }
+  const { data: services, isLoading: servicesLoading } = useQuery(
+    trpc.simplicate.services.list.queryOptions(
+      { projectId: newProjectMapping.projectId },
+      { enabled: !!newProjectMapping.projectId && !!connection?.isConfigured }
+    )
   );
 
-  const { data: projectMappings } = trpc.simplicate.mappings.list.useQuery({
-    mappingType: 'project',
-  });
+  const { data: hourTypes, isLoading: hourTypesLoading } = useQuery(
+    trpc.simplicate.hourTypes.list.queryOptions(undefined, { enabled: !!connection?.isConfigured })
+  );
+
+  const { data: projectMappings } = useQuery(
+    trpc.simplicate.mappings.list.queryOptions({
+      mappingType: 'project',
+    })
+  );
 
   // Get available clients and types from revenue entries
-  const { data: filterOptions } = trpc.revenue.entries.filterOptions.useQuery();
+  const { data: filterOptions } = useQuery(trpc.revenue.entries.filterOptions.queryOptions());
 
   // Mutations
-  const saveConnection = trpc.simplicate.connection.save.useMutation({
-    onSuccess: () => {
-      setFormEdits({});
-      utils.simplicate.connection.invalidate();
-      utils.simplicate.projects.invalidate();
-      utils.simplicate.hourTypes.invalidate();
-      utils.simplicate.employees.invalidate();
-    },
-  });
+  const saveConnection = useMutation(
+    trpc.simplicate.connection.save.mutationOptions({
+      onSuccess: () => {
+        setFormEdits({});
+        queryClient.invalidateQueries(trpc.simplicate.connection.pathFilter());
+        queryClient.invalidateQueries(trpc.simplicate.projects.pathFilter());
+        queryClient.invalidateQueries(trpc.simplicate.hourTypes.pathFilter());
+        queryClient.invalidateQueries(trpc.simplicate.employees.pathFilter());
+      },
+    })
+  );
 
-  const upsertMapping = trpc.simplicate.mappings.upsert.useMutation({
-    onSuccess: () => {
-      utils.simplicate.mappings.invalidate();
-      setNewProjectMapping({ client: '', projectId: '', serviceId: '' });
-    },
-  });
+  const upsertMapping = useMutation(
+    trpc.simplicate.mappings.upsert.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.simplicate.mappings.pathFilter());
+        setNewProjectMapping({ client: '', projectId: '', serviceId: '' });
+      },
+    })
+  );
 
-  const deleteMapping = trpc.simplicate.mappings.delete.useMutation({
-    onSuccess: () => {
-      utils.simplicate.mappings.invalidate();
-    },
-  });
+  const deleteMapping = useMutation(
+    trpc.simplicate.mappings.delete.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.simplicate.mappings.pathFilter());
+      },
+    })
+  );
 
   // Compute current form values (server data merged with local edits)
   const subdomain = formEdits.subdomain ?? connection?.subdomain ?? 'scex';
@@ -257,8 +272,8 @@ export function SimplicateSettings() {
           <div
             className={`flex items-start gap-2 rounded-md p-3 text-sm ${
               connectionTest.success
-                ? 'bg-green-500/10 text-green-600'
-                : 'bg-red-500/10 text-red-600'
+                ? 'bg-success/10 text-success'
+                : 'bg-destructive/10 text-destructive'
             }`}
           >
             {connectionTest.success ? (
@@ -279,7 +294,7 @@ export function SimplicateSettings() {
         )}
 
         {saveConnection.error && (
-          <div className="flex items-start gap-2 rounded-md bg-red-500/10 p-3 text-sm text-red-600">
+          <div className="flex items-start gap-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
             <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
             {saveConnection.error.message}
           </div>
@@ -417,7 +432,7 @@ export function SimplicateSettings() {
             </div>
 
             {upsertMapping.error && (
-              <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+              <div className="flex items-center gap-2 text-sm text-destructive">
                 <XCircle className="h-4 w-4" />
                 {upsertMapping.error.message}
               </div>

@@ -10,7 +10,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useMutation } from '@tanstack/react-query';
 import { InvoicePreviewForm } from './invoice-preview-form';
 
 interface InvoiceUploadDialogProps {
@@ -34,22 +35,26 @@ interface ParsedData {
 }
 
 export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
+  const trpc = useTRPC();
+
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<DialogState>('idle');
   const [isDragging, setIsDragging] = useState(false);
   const [parsedData, setParsedData] = useState<ParsedData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const parseMutation = trpc.invoiceUpload.parse.useMutation({
-    onSuccess: (data) => {
-      setParsedData(data as ParsedData);
-      setState('preview');
-    },
-    onError: (err) => {
-      setError(err.message);
-      setState('idle');
-    },
-  });
+  const parseMutation = useMutation(
+    trpc.invoiceUpload.parse.mutationOptions({
+      onSuccess: (data) => {
+        setParsedData(data as ParsedData);
+        setState('preview');
+      },
+      onError: (err) => {
+        setError(err.message);
+        setState('idle');
+      },
+    })
+  );
 
   const resetState = useCallback(() => {
     setState('idle');
@@ -58,20 +63,22 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
     setIsDragging(false);
   }, []);
 
-  const confirmMutation = trpc.invoiceUpload.confirm.useMutation({
-    onSuccess: () => {
-      setState('success');
-      setTimeout(() => {
-        setOpen(false);
-        resetState();
-        onSuccess?.();
-      }, 2000);
-    },
-    onError: (err) => {
-      setError(err.message);
-      setState('preview');
-    },
-  });
+  const confirmMutation = useMutation(
+    trpc.invoiceUpload.confirm.mutationOptions({
+      onSuccess: () => {
+        setState('success');
+        setTimeout(() => {
+          setOpen(false);
+          resetState();
+          onSuccess?.();
+        }, 2000);
+      },
+      onError: (err) => {
+        setError(err.message);
+        setState('preview');
+      },
+    })
+  );
 
   const processFile = useCallback(
     (file: File) => {
@@ -228,7 +235,7 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
 
         {state === 'success' && (
           <div className="flex flex-col items-center justify-center py-8">
-            <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-400" />
+            <CheckCircle2 className="h-8 w-8 text-success" />
             <p className="mt-3 font-medium">Invoice created successfully!</p>
             <Button
               variant="ghost"

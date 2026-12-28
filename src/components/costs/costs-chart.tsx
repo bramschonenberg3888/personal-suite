@@ -18,7 +18,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { usePersistedState } from '@/hooks/use-persisted-state';
 
 interface CostsChartProps {
@@ -59,6 +60,8 @@ function formatPeriodLabel(period: string): string {
 }
 
 export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps) {
+  const trpc = useTRPC();
+
   const [chartType, setChartType] = usePersistedState<ChartType>(
     'finance.costs.chart.chartType',
     'bar'
@@ -66,12 +69,14 @@ export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps)
   const [groupBy, setGroupBy] = usePersistedState<GroupBy>('finance.costs.chart.groupBy', 'month');
   const [showVat, setShowVat] = usePersistedState('finance.costs.chart.showVat', true);
 
-  const { data, isLoading } = trpc.costs.entries.byPeriod.useQuery({
-    groupBy,
-    startDate,
-    endDate,
-    vatSections,
-  });
+  const { data, isLoading } = useQuery(
+    trpc.costs.entries.byPeriod.queryOptions({
+      groupBy,
+      startDate,
+      endDate,
+      vatSections,
+    })
+  );
 
   const chartData = useMemo(() => {
     if (!data) return [];
@@ -116,8 +121,8 @@ export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps)
     const tooltipProps = {
       formatter: (value: unknown) => (value != null ? formatCurrency(Number(value)) : ''),
       contentStyle: {
-        backgroundColor: 'hsl(var(--card))',
-        border: '1px solid hsl(var(--border))',
+        backgroundColor: 'var(--card)',
+        border: '1px solid var(--border)',
         borderRadius: '6px',
       },
     };

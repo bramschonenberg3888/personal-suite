@@ -3,7 +3,8 @@
 import { use } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { DrawingCanvas } from '@/components/drawing/drawing-canvas';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,6 +17,8 @@ interface DrawingEditorPageProps {
 }
 
 export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
+  const trpc = useTRPC();
+
   const resolvedParams = use(params);
   const router = useRouter();
 
@@ -23,9 +26,11 @@ export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
     data: drawing,
     isLoading,
     error,
-  } = trpc.drawing.getById.useQuery({
-    id: resolvedParams.id,
-  }) as {
+  } = useQuery(
+    trpc.drawing.getById.queryOptions({
+      id: resolvedParams.id,
+    })
+  ) as {
     data:
       | {
           id: string;
@@ -43,7 +48,7 @@ export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
     error: Error | null;
   };
 
-  const { data: libraries } = trpc.drawing.library.getAll.useQuery() as {
+  const { data: libraries } = useQuery(trpc.drawing.library.getAll.queryOptions()) as {
     data:
       | Array<{
           id: string;
@@ -53,7 +58,7 @@ export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
       | undefined;
   };
 
-  const updateLibrary = trpc.drawing.library.update.useMutation();
+  const updateLibrary = useMutation(trpc.drawing.library.update.mutationOptions());
 
   // Combine all library items
   const allLibraryItems: unknown[] = [];

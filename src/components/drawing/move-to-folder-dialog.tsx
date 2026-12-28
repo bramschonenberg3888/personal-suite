@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,17 +37,20 @@ export function MoveToFolderDialog({
   onMove,
   isPending,
 }: MoveToFolderDialogProps) {
+  const trpc = useTRPC();
+
   const [browseFolderId, setBrowseFolderId] = useState<string | null>(null);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(currentFolderId);
 
-  const { data: contents } = trpc.drawing.folder.getContents.useQuery(
-    { folderId: browseFolderId },
-    { enabled: open }
+  const { data: contents } = useQuery(
+    trpc.drawing.folder.getContents.queryOptions({ folderId: browseFolderId }, { enabled: open })
   );
 
-  const { data: path } = trpc.drawing.folder.getPath.useQuery(
-    { folderId: browseFolderId! },
-    { enabled: open && !!browseFolderId }
+  const { data: path } = useQuery(
+    trpc.drawing.folder.getPath.queryOptions(
+      { folderId: browseFolderId! },
+      { enabled: open && !!browseFolderId }
+    )
   );
 
   // Filter out the folder being moved (and its descendants would be excluded by the API)

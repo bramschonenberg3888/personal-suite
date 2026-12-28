@@ -74,7 +74,7 @@ export function InvoicePreviewForm({
           <Badge className="bg-primary/10 text-primary hover:bg-primary/10">High confidence</Badge>
         )}
         {data.confidence >= 0.5 && data.confidence < 0.8 && (
-          <Badge className="bg-yellow-500/10 text-yellow-700 hover:bg-yellow-500/10 dark:text-yellow-300">
+          <Badge className="bg-warning/10 text-warning hover:bg-warning/10">
             Medium confidence
           </Badge>
         )}

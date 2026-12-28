@@ -3,7 +3,8 @@
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 
 interface TypeBreakdownProps {
   startDate?: Date;
@@ -22,11 +23,15 @@ function formatCurrency(value: number): string {
 const COLORS = ['#3b82f6', '#06b6d4', '#6366f1', '#8b5cf6', '#d946ef', '#f43f5e'];
 
 export function TypeBreakdown({ startDate, endDate, clients }: TypeBreakdownProps) {
-  const { data, isLoading } = trpc.revenue.entries.byType.useQuery({
-    startDate,
-    endDate,
-    clients,
-  });
+  const trpc = useTRPC();
+
+  const { data, isLoading } = useQuery(
+    trpc.revenue.entries.byType.queryOptions({
+      startDate,
+      endDate,
+      clients,
+    })
+  );
 
   const chartData = (data ?? []).map((item) => ({
     name: item.type,
@@ -49,7 +54,7 @@ export function TypeBreakdown({ startDate, endDate, clients }: TypeBreakdownProp
             ))}
           </div>
         ) : chartData.length === 0 ? (
-          <div className="flex h-40 items-center justify-center text-gray-500">
+          <div className="flex h-40 items-center justify-center text-muted-foreground">
             No type data available
           </div>
         ) : (
@@ -68,8 +73,8 @@ export function TypeBreakdown({ startDate, endDate, clients }: TypeBreakdownProp
                 <Tooltip
                   formatter={(value) => formatCurrency(value as number)}
                   contentStyle={{
-                    backgroundColor: 'hsl(var(--card))',
-                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
                     borderRadius: '6px',
                   }}
                 />

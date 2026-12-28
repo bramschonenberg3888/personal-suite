@@ -6,25 +6,32 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 
 export function NotionRevenueSettings() {
-  const utils = trpc.useUtils();
-  const { data: connection } = trpc.revenue.connection.get.useQuery();
+  const trpc = useTRPC();
+
+  const queryClient = useQueryClient();
+  const { data: connection } = useQuery(trpc.revenue.connection.get.queryOptions());
 
   const [databaseId, setDatabaseId] = useState(connection?.revenueDatabaseId ?? '');
   const [testDatabaseId, setTestDatabaseId] = useState('');
 
-  const { data: validation, isLoading: validating } = trpc.revenue.connection.validate.useQuery(
-    { databaseId: testDatabaseId },
-    { enabled: testDatabaseId.length > 0 }
+  const { data: validation, isLoading: validating } = useQuery(
+    trpc.revenue.connection.validate.queryOptions(
+      { databaseId: testDatabaseId },
+      { enabled: testDatabaseId.length > 0 }
+    )
   );
 
-  const saveMutation = trpc.revenue.connection.save.useMutation({
-    onSuccess: () => {
-      utils.revenue.connection.get.invalidate();
-    },
-  });
+  const saveMutation = useMutation(
+    trpc.revenue.connection.save.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.revenue.connection.get.pathFilter());
+      },
+    })
+  );
 
   const handleTest = () => {
     setTestDatabaseId(databaseId);
@@ -82,7 +89,7 @@ export function NotionRevenueSettings() {
         {validation && (
           <div
             className={`flex items-start gap-2 rounded-md p-3 text-sm ${
-              validation.valid ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'
+              validation.valid ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'
             }`}
           >
             {validation.valid ? (

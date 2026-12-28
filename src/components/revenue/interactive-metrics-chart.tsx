@@ -27,7 +27,8 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { usePersistedState } from '@/hooks/use-persisted-state';
 
 interface InteractiveMetricsChartProps {
@@ -119,6 +120,8 @@ export function InteractiveMetricsChart({
   clients,
   billable,
 }: InteractiveMetricsChartProps) {
+  const trpc = useTRPC();
+
   // Chart configuration state (persisted)
   const [chartType, setChartType] = usePersistedState<ChartType>(
     'finance.revenue.chart.chartType',
@@ -146,13 +149,15 @@ export function InteractiveMetricsChart({
   );
 
   // Fetch data
-  const { data, isLoading } = trpc.revenue.entries.byPeriod.useQuery({
-    groupBy,
-    startDate,
-    endDate,
-    clients,
-    billable,
-  });
+  const { data, isLoading } = useQuery(
+    trpc.revenue.entries.byPeriod.queryOptions({
+      groupBy,
+      startDate,
+      endDate,
+      clients,
+      billable,
+    })
+  );
 
   // Generate all periods for the date range
   const generatePeriods = useMemo(() => {
@@ -518,8 +523,8 @@ export function InteractiveMetricsChart({
         return formatCurrency(value);
       },
       contentStyle: {
-        backgroundColor: 'hsl(var(--card))',
-        border: '1px solid hsl(var(--border))',
+        backgroundColor: 'var(--card)',
+        border: '1px solid var(--border)',
         borderRadius: '6px',
       },
     };

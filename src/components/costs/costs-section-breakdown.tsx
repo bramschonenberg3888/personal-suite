@@ -3,7 +3,8 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 
 interface CostsSectionBreakdownProps {
   startDate?: Date;
@@ -37,11 +38,15 @@ export function CostsSectionBreakdown({
   endDate,
   vatSections,
 }: CostsSectionBreakdownProps) {
-  const { data, isLoading } = trpc.costs.entries.bySection.useQuery({
-    startDate,
-    endDate,
-    vatSections,
-  });
+  const trpc = useTRPC();
+
+  const { data, isLoading } = useQuery(
+    trpc.costs.entries.bySection.queryOptions({
+      startDate,
+      endDate,
+      vatSections,
+    })
+  );
 
   const chartData = (data ?? []).map((item, index) => ({
     name: item.section,
@@ -84,8 +89,8 @@ export function CostsSectionBreakdown({
                 <Tooltip
                   formatter={(value) => formatCurrency(value as number)}
                   contentStyle={{
-                    backgroundColor: 'hsl(var(--card))',
-                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
                     borderRadius: '6px',
                   }}
                 />

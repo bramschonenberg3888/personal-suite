@@ -14,7 +14,12 @@ Single-user personal dashboard: freelance revenue/costs synced from Notion (push
 
 Pages are client components calling tRPC; there are no server-component DB reads.
 
+**tRPC client usage** (`@trpc/tanstack-react-query`): get `const trpc = useTRPC()` from `@/trpc/client` inside a component, then `useQuery(trpc.x.y.queryOptions(input, opts))` / `useMutation(trpc.x.y.mutationOptions({...}))`. Invalidate with `queryClient.invalidateQueries(trpc.x.pathFilter())` (router/procedure) or `.queryFilter(input)`. There is no module-level `trpc` object.
+
 ## Gotchas / invariants
+
+- **Backups:** a daily Windows task (`personal-suite-db-backup`) runs `scripts/backup-db.mjs`: dump → restore into a throwaway DB → compare row counts → prune (14 newest + one per month for 6 months). Dumps live in `backups/auto/` (gitignored), log in `backups/backup.log`. `bun db:backup` / `db:backup:verify` / `db:backup:schedule`. The script only ever drops `personal_suite_restore_check`.
+- **Status colours** are semantic tokens (`text-success`, `bg-warning/10`, `border-destructive/30`, `text-info`); never use palette classes like `text-green-600`. Chart fills may stay hex. Chart tooltip styles use `var(--card)`, not `hsl(var(--card))` (the theme variables are oklch).
 
 - **No auth.** `createTRPCContext` hardcodes `DEFAULT_USER_ID = 'default-user'` and auto-creates that user; `protectedProcedure` is a pass-through. Never assume a session exists.
 - **Schema changes go through migrations, never `db push` / `migrate dev`.** Edit `schema.prisma` → `bun db:migration:new <name>` (writes SQL, doesn't apply) → review → `bun db:migrate` (`migrate deploy`) → `bun db:generate`.

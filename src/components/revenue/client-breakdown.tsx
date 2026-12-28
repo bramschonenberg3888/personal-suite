@@ -3,7 +3,8 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 
 interface ClientBreakdownProps {
   startDate?: Date;
@@ -34,12 +35,16 @@ const COLORS = [
 ];
 
 export function ClientBreakdown({ startDate, endDate, clients, billable }: ClientBreakdownProps) {
-  const { data, isLoading } = trpc.revenue.entries.byClient.useQuery({
-    startDate,
-    endDate,
-    clients,
-    billable,
-  });
+  const trpc = useTRPC();
+
+  const { data, isLoading } = useQuery(
+    trpc.revenue.entries.byClient.queryOptions({
+      startDate,
+      endDate,
+      clients,
+      billable,
+    })
+  );
 
   const chartData = (data ?? []).map((item, index) => ({
     name: item.client,
@@ -59,7 +64,7 @@ export function ClientBreakdown({ startDate, endDate, clients, billable }: Clien
         {isLoading ? (
           <Skeleton className="h-60 w-full" />
         ) : chartData.length === 0 ? (
-          <div className="flex h-60 items-center justify-center text-gray-500">
+          <div className="flex h-60 items-center justify-center text-muted-foreground">
             No client data available
           </div>
         ) : (
@@ -82,8 +87,8 @@ export function ClientBreakdown({ startDate, endDate, clients, billable }: Clien
                 <Tooltip
                   formatter={(value) => formatCurrency(value as number)}
                   contentStyle={{
-                    backgroundColor: 'hsl(var(--card))',
-                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
                     borderRadius: '6px',
                   }}
                 />

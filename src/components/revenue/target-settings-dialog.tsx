@@ -21,7 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 
 interface TargetSettingsDialogProps {
   year: number;
@@ -29,33 +30,38 @@ interface TargetSettingsDialogProps {
 }
 
 export function TargetSettingsDialog({ year, onYearChange }: TargetSettingsDialogProps) {
+  const trpc = useTRPC();
+
   const [open, setOpen] = useState(false);
   const [targetValue, setTargetValue] = useState('');
   const [notes, setNotes] = useState('');
   const [formInitialized, setFormInitialized] = useState(false);
 
-  const utils = trpc.useUtils();
-  const { data: target, isFetched } = trpc.revenue.targets.get.useQuery(
-    { year },
-    { enabled: open }
+  const queryClient = useQueryClient();
+  const { data: target, isFetched } = useQuery(
+    trpc.revenue.targets.get.queryOptions({ year }, { enabled: open })
   );
-  const { data: targets } = trpc.revenue.targets.list.useQuery();
+  const { data: targets } = useQuery(trpc.revenue.targets.list.queryOptions());
 
-  const upsertMutation = trpc.revenue.targets.upsert.useMutation({
-    onSuccess: () => {
-      utils.revenue.targets.invalidate();
-      setFormInitialized(false);
-      setOpen(false);
-    },
-  });
+  const upsertMutation = useMutation(
+    trpc.revenue.targets.upsert.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.revenue.targets.pathFilter());
+        setFormInitialized(false);
+        setOpen(false);
+      },
+    })
+  );
 
-  const deleteMutation = trpc.revenue.targets.delete.useMutation({
-    onSuccess: () => {
-      utils.revenue.targets.invalidate();
-      setFormInitialized(false);
-      setOpen(false);
-    },
-  });
+  const deleteMutation = useMutation(
+    trpc.revenue.targets.delete.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.revenue.targets.pathFilter());
+        setFormInitialized(false);
+        setOpen(false);
+      },
+    })
+  );
 
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);

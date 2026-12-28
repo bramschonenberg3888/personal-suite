@@ -42,6 +42,20 @@ The Postgres container only listens on `127.0.0.1:5433`, and `docker compose` re
 
 Notion database IDs and Simplicate credentials are stored in the database (set them in the app), not in env.
 
+## Backups
+
+A daily Windows task (`personal-suite-db-backup`, 13:00, runs when the PC is next on if it was off) dumps the database to `backups/auto/`, restores the dump into a throwaway database to prove it works, then keeps the newest 14 dumps plus the newest of each of the last 6 months. Results go to `backups/backup.log`. Docker Desktop must be running.
+
+```bash
+bun db:backup           # run a backup now (dump + restore check + pruning)
+bun db:backup:verify    # restore the newest dump into a throwaway database and compare row counts
+bun db:backup:schedule  # (re)create the daily task; optional time: -At 07:30 via the .ps1 script
+```
+
+Set `BACKUP_COPY_DIR` in `.env` (for example a OneDrive folder) to copy each dump to a second location. Without it, backups live on this machine only.
+
+To restore: `docker exec -i personal-suite-db pg_restore -U postgres -d <empty database> --exit-on-error < backups/auto/<file>.dump`.
+
 ## Scripts
 
 ```bash

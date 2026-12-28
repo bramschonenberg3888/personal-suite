@@ -1,0 +1,112 @@
+import { Receipt, Clock, FileText, TrendingUp, Calculator, Users } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { formatCurrencyShort } from './invoice-format';
+import type { computeMetrics } from './invoice-calculations';
+
+interface InvoiceKpiCardsProps {
+  loading: boolean;
+  metrics: ReturnType<typeof computeMetrics>;
+}
+
+export function InvoiceKpiCards({ loading, metrics }: InvoiceKpiCardsProps) {
+  return loading ? (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {[...Array(6)].map((_, i) => (
+        <Card key={i}>
+          <CardContent className="py-4">
+            <div className="bg-muted h-16 animate-pulse rounded" />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  ) : (
+    <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="bg-primary/10 rounded-full p-3">
+            <TrendingUp className="text-primary h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Total Revenue</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.totalRevenue)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="rounded-full bg-success/10 p-3">
+            <FileText className="h-5 w-5 text-success" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Paid</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.paidTotal)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="rounded-full bg-warning/10 p-3">
+            <Clock className="h-5 w-5 text-warning" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Outstanding</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.outstandingTotal)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="rounded-full bg-destructive/10 p-3">
+            <FileText className="h-5 w-5 text-destructive" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Niet gefactureerd</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.uninvoicedTotal)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="bg-muted rounded-full p-3">
+            <Receipt className="text-muted-foreground h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Invoices</p>
+            <p className="text-xl font-semibold">{metrics.invoiceCount}</p>
+            <p className="text-muted-foreground text-xs">
+              Avg: {formatCurrencyShort(metrics.avgInvoice)}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="rounded-full bg-info/10 p-3">
+            <Calculator className="h-5 w-5 text-info" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Total VAT (21%)</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.totalVat)}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="rounded-full bg-accent p-3">
+            <Users className="h-5 w-5 text-accent-foreground" />
+          </div>
+          <div>
+            <p className="text-muted-foreground text-xs">Income Tax</p>
+            <p className="text-xl font-semibold">{formatCurrencyShort(metrics.totalIncomeTax)}</p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

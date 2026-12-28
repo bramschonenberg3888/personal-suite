@@ -14,7 +14,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 
 interface CostsEntriesListProps {
@@ -24,13 +25,17 @@ interface CostsEntriesListProps {
 }
 
 export function CostsEntriesList({ startDate, endDate, vatSections }: CostsEntriesListProps) {
+  const trpc = useTRPC();
+
   const [isExpanded, setIsExpanded] = useState(true);
 
-  const { data: entries, isLoading } = trpc.costs.entries.list.useQuery({
-    startDate,
-    endDate,
-    vatSections,
-  });
+  const { data: entries, isLoading } = useQuery(
+    trpc.costs.entries.list.queryOptions({
+      startDate,
+      endDate,
+      vatSections,
+    })
+  );
 
   // Group entries by year (newest first)
   type Entry = NonNullable<typeof entries>[number];

@@ -32,12 +32,15 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { format, getWeek } from 'date-fns';
 import { usePersistedState } from '@/hooks/use-persisted-state';
 import { isFullySynced, isPushFailed } from '@/lib/finance/simplicate-status';
 
 export function TimeEntriesList() {
+  const trpc = useTRPC();
+
   const [selectedEntries, setSelectedEntries] = useState<Set<string>>(new Set());
   const [isExpanded, setIsExpanded] = useState(true);
 
@@ -70,23 +73,25 @@ export function TimeEntriesList() {
     'all'
   );
 
-  const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
 
   // Fetch all entries (filtering done client-side for responsiveness)
-  const { data: entries, isLoading } = trpc.revenue.entries.list.useQuery({});
+  const { data: entries, isLoading } = useQuery(trpc.revenue.entries.list.queryOptions({}));
 
-  const { data: filterOptions } = trpc.revenue.entries.filterOptions.useQuery();
+  const { data: filterOptions } = useQuery(trpc.revenue.entries.filterOptions.queryOptions());
 
   // Check Simplicate connection
-  const { data: simplicateConnection } = trpc.simplicate.connection.get.useQuery();
+  const { data: simplicateConnection } = useQuery(trpc.simplicate.connection.get.queryOptions());
 
   // Push mutation
-  const pushMutation = trpc.simplicate.push.useMutation({
-    onSuccess: () => {
-      utils.revenue.entries.invalidate();
-      setSelectedEntries(new Set());
-    },
-  });
+  const pushMutation = useMutation(
+    trpc.simplicate.push.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.revenue.entries.pathFilter());
+        setSelectedEntries(new Set());
+      },
+    })
+  );
 
   const getSyncStatus = useCallback((e: NonNullable<typeof entries>[number]) => {
     if (isFullySynced(e)) return 'synced';
@@ -538,8 +543,8 @@ export function TimeEntriesList() {
             <CardContent>
               {/* Push error message */}
               {pushMutation.error && (
-                <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
-                  <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
+                <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3">
+                  <div className="flex items-center gap-2 text-destructive">
                     <XCircle className="h-5 w-5" />
                     <span>{pushMutation.error.message}</span>
                   </div>
@@ -551,9 +556,9 @@ export function TimeEntriesList() {
                 <div className="mb-4 rounded-lg border p-3">
                   <div className="flex items-center gap-2">
                     {pushMutation.data.summary.failed === 0 ? (
-                      <CheckCircle2 className="h-5 w-5 text-green-500" />
+                      <CheckCircle2 className="h-5 w-5 text-success" />
                     ) : (
-                      <AlertTriangle className="h-5 w-5 text-yellow-500" />
+                      <AlertTriangle className="h-5 w-5 text-warning" />
                     )}
                     <span>
                       Pushed {pushMutation.data.summary.success} of{' '}
@@ -576,8 +581,8 @@ export function TimeEntriesList() {
 
               {/* Warning if not connected */}
               {!isConnected && (
-                <div className="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 p-3 dark:border-yellow-900 dark:bg-yellow-950">
-                  <div className="flex items-center gap-2 text-yellow-700 dark:text-yellow-400">
+                <div className="mb-4 rounded-lg border border-warning/30 bg-warning/10 p-3">
+                  <div className="flex items-center gap-2 text-warning">
                     <AlertTriangle className="h-5 w-5" />
                     <span>Connect to Simplicate in the Settings tab to push time entries.</span>
                   </div>
@@ -714,7 +719,7 @@ export function TimeEntriesList() {
                                   {isSynced && (
                                     <Badge
                                       variant="secondary"
-                                      className="gap-1 bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400"
+                                      className="gap-1 bg-success/10 text-success"
                                     >
                                       <CheckCircle2 className="h-3 w-3" />
                                       Synced

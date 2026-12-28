@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { KpiCards } from './kpi-cards';
 import { InteractiveMetricsChart } from './interactive-metrics-chart';
 import { ClientBreakdown } from './client-breakdown';
@@ -48,6 +49,8 @@ interface DateRange {
 }
 
 export function RevenueDashboard() {
+  const trpc = useTRPC();
+
   const [dateRange, setDateRange] = useState<DateRange>({});
   const [selectedClients, setSelectedClients] = usePersistedState<string[]>(
     'finance.revenue.selectedClients',
@@ -76,17 +79,23 @@ export function RevenueDashboard() {
         ? false
         : undefined;
 
-  const utils = trpc.useUtils();
-  const { data: connection, isLoading: connectionLoading } = trpc.revenue.connection.get.useQuery();
+  const queryClient = useQueryClient();
+  const { data: connection, isLoading: connectionLoading } = useQuery(
+    trpc.revenue.connection.get.queryOptions()
+  );
 
-  const { data: filterOptions } = trpc.revenue.entries.filterOptions.useQuery(undefined, {
-    enabled: !!connection,
-  });
+  const { data: filterOptions } = useQuery(
+    trpc.revenue.entries.filterOptions.queryOptions(undefined, {
+      enabled: !!connection,
+    })
+  );
 
   // Fetch all entries to derive date filter options
-  const { data: allEntries } = trpc.revenue.entries.list.useQuery(undefined, {
-    enabled: !!connection,
-  });
+  const { data: allEntries } = useQuery(
+    trpc.revenue.entries.list.queryOptions(undefined, {
+      enabled: !!connection,
+    })
+  );
 
   // Derive available years, quarters, months, weeks from entries
   const periodFilters = useMemo(() => {
@@ -170,22 +179,26 @@ export function RevenueDashboard() {
     return { from, to };
   }, [dateRange, selectedYear, selectedQuarter, selectedMonth, selectedWeek]);
 
-  const { data: kpiData, isLoading: kpisLoading } = trpc.revenue.entries.kpis.useQuery(
-    {
-      startDate: effectiveDateRange.from,
-      endDate: effectiveDateRange.to,
-      clients: selectedClients.length > 0 ? selectedClients : undefined,
-      billable: billableFilter,
-    },
-    { enabled: !!connection }
+  const { data: kpiData, isLoading: kpisLoading } = useQuery(
+    trpc.revenue.entries.kpis.queryOptions(
+      {
+        startDate: effectiveDateRange.from,
+        endDate: effectiveDateRange.to,
+        clients: selectedClients.length > 0 ? selectedClients : undefined,
+        billable: billableFilter,
+      },
+      { enabled: !!connection }
+    )
   );
 
-  const syncMutation = trpc.revenue.sync.useMutation({
-    onSuccess: () => {
-      utils.revenue.entries.invalidate();
-      utils.revenue.connection.invalidate();
-    },
-  });
+  const syncMutation = useMutation(
+    trpc.revenue.sync.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.revenue.entries.pathFilter());
+        queryClient.invalidateQueries(trpc.revenue.connection.pathFilter());
+      },
+    })
+  );
 
   const handleSync = () => {
     syncMutation.mutate(undefined, {
@@ -288,10 +301,10 @@ export function RevenueDashboard() {
 
       {/* Sync error */}
       {syncMutation.error && (
-        <Card className="border-red-200 bg-red-50">
+        <Card className="border-destructive/30 bg-destructive/10">
           <CardContent className="flex items-center gap-2 py-3">
-            <AlertCircle className="h-5 w-5 text-red-500" />
-            <span className="text-red-700">{syncMutation.error.message}</span>
+            <AlertCircle className="h-5 w-5 text-destructive" />
+            <span className="text-destructive">{syncMutation.error.message}</span>
           </CardContent>
         </Card>
       )}

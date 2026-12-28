@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Select,
@@ -34,12 +35,17 @@ function formatEur(amount: number) {
 }
 
 export function BtwDashboard() {
+  const trpc = useTRPC();
+
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(String(currentYear));
 
-  const { data: revenueData, isLoading: revenueLoading } =
-    trpc.revenue.entries.btwByQuarter.useQuery();
-  const { data: costsData, isLoading: costsLoading } = trpc.costs.entries.btwByQuarter.useQuery();
+  const { data: revenueData, isLoading: revenueLoading } = useQuery(
+    trpc.revenue.entries.btwByQuarter.queryOptions()
+  );
+  const { data: costsData, isLoading: costsLoading } = useQuery(
+    trpc.costs.entries.btwByQuarter.queryOptions()
+  );
 
   const isLoading = revenueLoading || costsLoading;
 

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -51,6 +52,8 @@ type SortField = 'name' | 'updatedAt';
 type SortDirection = 'asc' | 'desc';
 
 export function DrawingList() {
+  const trpc = useTRPC();
+
   const router = useRouter();
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [newDrawingName, setNewDrawingName] = useState('');
@@ -73,70 +76,88 @@ export function DrawingList() {
     currentFolderId: string | null;
   } | null>(null);
 
-  const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
 
-  const { data: contents, isLoading } = trpc.drawing.folder.getContents.useQuery({
-    folderId: currentFolderId,
-  });
+  const { data: contents, isLoading } = useQuery(
+    trpc.drawing.folder.getContents.queryOptions({
+      folderId: currentFolderId,
+    })
+  );
 
-  const createDrawing = trpc.drawing.create.useMutation({
-    onSuccess: (drawing: { id: string }) => {
-      utils.drawing.folder.getContents.invalidate();
-      setNewDrawingName('');
-      setCreateDialogOpen(false);
-      router.push(`/drawings/${drawing.id}`);
-    },
-  });
+  const createDrawing = useMutation(
+    trpc.drawing.create.mutationOptions({
+      onSuccess: (drawing: { id: string }) => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+        setNewDrawingName('');
+        setCreateDialogOpen(false);
+        router.push(`/drawings/${drawing.id}`);
+      },
+    })
+  );
 
-  const updateDrawing = trpc.drawing.update.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-      setEditingItem(null);
-    },
-  });
+  const updateDrawing = useMutation(
+    trpc.drawing.update.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+        setEditingItem(null);
+      },
+    })
+  );
 
-  const deleteDrawing = trpc.drawing.delete.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-    },
-  });
+  const deleteDrawing = useMutation(
+    trpc.drawing.delete.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+      },
+    })
+  );
 
-  const moveDrawingToFolder = trpc.drawing.moveToFolder.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-      setMoveItem(null);
-    },
-  });
+  const moveDrawingToFolder = useMutation(
+    trpc.drawing.moveToFolder.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+        setMoveItem(null);
+      },
+    })
+  );
 
-  const createFolder = trpc.drawing.folder.create.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-    },
-    onError: (error) => {
-      console.error('Failed to create folder:', error);
-    },
-  });
+  const createFolder = useMutation(
+    trpc.drawing.folder.create.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+      },
+      onError: (error) => {
+        console.error('Failed to create folder:', error);
+      },
+    })
+  );
 
-  const renameFolder = trpc.drawing.folder.rename.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-      setEditingItem(null);
-    },
-  });
+  const renameFolder = useMutation(
+    trpc.drawing.folder.rename.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+        setEditingItem(null);
+      },
+    })
+  );
 
-  const moveFolder = trpc.drawing.folder.move.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-      utils.drawing.folder.getAll.invalidate();
-      setMoveItem(null);
-    },
-  });
+  const moveFolder = useMutation(
+    trpc.drawing.folder.move.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+        queryClient.invalidateQueries(trpc.drawing.folder.getAll.pathFilter());
+        setMoveItem(null);
+      },
+    })
+  );
 
-  const deleteFolder = trpc.drawing.folder.delete.useMutation({
-    onSuccess: () => {
-      utils.drawing.folder.getContents.invalidate();
-    },
-  });
+  const deleteFolder = useMutation(
+    trpc.drawing.folder.delete.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.drawing.folder.getContents.pathFilter());
+      },
+    })
+  );
 
   const handleCreateFolder = (name: string) => {
     createFolder.mutate({ name, parentId: currentFolderId });

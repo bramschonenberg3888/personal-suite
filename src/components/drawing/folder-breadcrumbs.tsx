@@ -1,6 +1,7 @@
 'use client';
 
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { ChevronRight, Home } from 'lucide-react';
 
@@ -10,9 +11,13 @@ interface FolderBreadcrumbsProps {
 }
 
 export function FolderBreadcrumbs({ currentFolderId, onNavigate }: FolderBreadcrumbsProps) {
-  const { data: path } = trpc.drawing.folder.getPath.useQuery(
-    { folderId: currentFolderId! },
-    { enabled: !!currentFolderId }
+  const trpc = useTRPC();
+
+  const { data: path } = useQuery(
+    trpc.drawing.folder.getPath.queryOptions(
+      { folderId: currentFolderId! },
+      { enabled: !!currentFolderId }
+    )
   );
 
   return (

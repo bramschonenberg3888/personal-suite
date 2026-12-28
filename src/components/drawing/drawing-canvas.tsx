@@ -3,7 +3,8 @@
 import { useState, useMemo } from 'react';
 import { useTheme } from 'next-themes';
 import { ExcalidrawWrapper } from './excalidraw-wrapper';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Loader2, Save } from 'lucide-react';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
@@ -26,12 +27,14 @@ export function DrawingCanvas({
   libraryItems,
   onLibraryChange,
 }: DrawingCanvasProps) {
+  const trpc = useTRPC();
+
   const [timestamp] = useState(() => Date.now());
   const [excalidrawAPI, setExcalidrawAPI] = useState<ExcalidrawImperativeAPI | null>(null);
   const { resolvedTheme } = useTheme();
 
-  const updateDrawing = trpc.drawing.update.useMutation();
-  const saveFilesMutation = trpc.drawing.saveFiles.useMutation();
+  const updateDrawing = useMutation(trpc.drawing.update.mutationOptions());
+  const saveFilesMutation = useMutation(trpc.drawing.saveFiles.mutationOptions());
 
   const isSaving = updateDrawing.isPending || saveFilesMutation.isPending;
 

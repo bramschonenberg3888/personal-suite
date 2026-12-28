@@ -39,7 +39,8 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQuery } from '@tanstack/react-query';
 import { TargetSettingsDialog } from './target-settings-dialog';
 import { usePersistedState } from '@/hooks/use-persisted-state';
 
@@ -52,17 +53,21 @@ function formatCurrency(value: number): string {
 }
 
 export function TargetTracking() {
+  const trpc = useTRPC();
+
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = usePersistedState(
     'finance.targets.selectedYear',
     currentYear
   );
 
-  const { data: analytics, isLoading } = trpc.revenue.targets.analytics.useQuery({
-    year: selectedYear,
-  });
+  const { data: analytics, isLoading } = useQuery(
+    trpc.revenue.targets.analytics.queryOptions({
+      year: selectedYear,
+    })
+  );
 
-  const { data: targets } = trpc.revenue.targets.list.useQuery();
+  const { data: targets } = useQuery(trpc.revenue.targets.list.queryOptions());
 
   const availableYears = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
 
@@ -206,12 +211,12 @@ export function TargetTracking() {
             {/* Right: Pacing detail */}
             {analytics.isCurrentYear && (
               <div
-                className={`flex items-center gap-3 rounded-lg border p-4 ${analytics.isOnPace ? 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950' : 'border-orange-200 bg-orange-50 dark:border-orange-900 dark:bg-orange-950'}`}
+                className={`flex items-center gap-3 rounded-lg border p-4 ${analytics.isOnPace ? 'border-success/30 bg-success/10' : 'border-warning/30 bg-warning/10'}`}
               >
                 {analytics.isOnPace ? (
-                  <TrendingUp className="h-8 w-8 shrink-0 text-green-600 dark:text-green-400" />
+                  <TrendingUp className="h-8 w-8 shrink-0 text-success" />
                 ) : (
-                  <AlertTriangle className="h-8 w-8 shrink-0 text-orange-600 dark:text-orange-400" />
+                  <AlertTriangle className="h-8 w-8 shrink-0 text-warning" />
                 )}
                 <div>
                   <p className="font-medium">
@@ -228,7 +233,7 @@ export function TargetTracking() {
                       Actual: {formatCurrency(analytics.totalRevenue)}
                     </p>
                     <p
-                      className={`text-sm font-semibold ${analytics.isOnPace ? 'text-green-600 dark:text-green-400' : 'text-orange-600 dark:text-orange-400'}`}
+                      className={`text-sm font-semibold ${analytics.isOnPace ? 'text-success' : 'text-warning'}`}
                     >
                       {analytics.paceVariance >= 0 ? '+' : ''}
                       {formatCurrency(analytics.paceVariance)}
@@ -303,8 +308,8 @@ export function TargetTracking() {
 
             {/* Needed this month callout */}
             {analytics.currentMonthFocus.neededThisMonth > 0 ? (
-              <div className="flex items-center gap-3 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-900 dark:bg-orange-950">
-                <AlertTriangle className="h-6 w-6 shrink-0 text-orange-600 dark:text-orange-400" />
+              <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4">
+                <AlertTriangle className="h-6 w-6 shrink-0 text-warning" />
                 <div>
                   <p className="font-medium">
                     Still need {formatCurrency(analytics.currentMonthFocus.neededThisMonth)} this
@@ -327,8 +332,8 @@ export function TargetTracking() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-900 dark:bg-green-950">
-                <CheckCircle2 className="h-6 w-6 shrink-0 text-green-600 dark:text-green-400" />
+              <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/10 p-4">
+                <CheckCircle2 className="h-6 w-6 shrink-0 text-success" />
                 <div>
                   <p className="font-medium">
                     Cumulative target through {analytics.currentMonthFocus.monthName} met
@@ -387,17 +392,17 @@ export function TargetTracking() {
         <Card>
           <CardContent className="flex items-center gap-4 pt-6">
             <div
-              className={`rounded-full p-3 ${analytics.willMeetTarget ? 'bg-green-100 dark:bg-green-900' : 'bg-orange-100 dark:bg-orange-900'}`}
+              className={`rounded-full p-3 ${analytics.willMeetTarget ? 'bg-success/15' : 'bg-warning/15'}`}
             >
               <Zap
-                className={`h-5 w-5 ${analytics.willMeetTarget ? 'text-green-600 dark:text-green-400' : 'text-orange-600 dark:text-orange-400'}`}
+                className={`h-5 w-5 ${analytics.willMeetTarget ? 'text-success' : 'text-warning'}`}
               />
             </div>
             <div>
               <p className="text-muted-foreground text-xs">Projected Year-End</p>
               <p className="text-xl font-semibold">{formatCurrency(analytics.projectedYearEnd)}</p>
               <p
-                className={`text-xs ${analytics.willMeetTarget ? 'text-green-600' : 'text-orange-600'}`}
+                className={`text-xs ${analytics.willMeetTarget ? 'text-success' : 'text-warning'}`}
               >
                 {analytics.projectedVsTarget >= 0 ? '+' : ''}
                 {formatCurrency(analytics.projectedVsTarget)} vs target
@@ -457,8 +462,8 @@ export function TargetTracking() {
                     name === 'cumulativeTarget' ? 'Target' : 'Actual',
                   ]}
                   contentStyle={{
-                    backgroundColor: 'hsl(var(--card))',
-                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
                     borderRadius: '6px',
                   }}
                 />
@@ -538,8 +543,8 @@ export function TargetTracking() {
                     name === 'actual' ? 'Actual' : 'Target',
                   ]}
                   contentStyle={{
-                    backgroundColor: 'hsl(var(--card))',
-                    border: '1px solid hsl(var(--border))',
+                    backgroundColor: 'var(--card)',
+                    border: '1px solid var(--border)',
                     borderRadius: '6px',
                   }}
                 />
@@ -576,19 +581,19 @@ export function TargetTracking() {
           </div>
           <div className="mt-4 flex flex-wrap gap-4 text-sm">
             <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded bg-green-500" />
+              <div className="h-3 w-3 rounded bg-success" />
               <span>Met target</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded bg-orange-500" />
+              <div className="h-3 w-3 rounded bg-warning" />
               <span>Below target</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded bg-blue-500" />
+              <div className="h-3 w-3 rounded bg-info" />
               <span>Current month</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded bg-gray-200" />
+              <div className="h-3 w-3 rounded bg-border" />
               <span>Future</span>
             </div>
           </div>

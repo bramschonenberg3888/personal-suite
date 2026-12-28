@@ -87,9 +87,9 @@ export function KpiCards({ data, isLoading }: KpiCardsProps) {
             <p className="mt-1 text-3xl font-semibold tracking-tight">{kpi.metric}</p>
             <p className="text-muted-foreground mt-2 text-sm">{kpi.subtext}</p>
             {kpi.progress !== undefined && (
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-border">
                 <div
-                  className="h-full rounded-full bg-blue-500 transition-all"
+                  className="h-full rounded-full bg-primary transition-all"
                   style={{ width: `${kpi.progress}%` }}
                 />
               </div>

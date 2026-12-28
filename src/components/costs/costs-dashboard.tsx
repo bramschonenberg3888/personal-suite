@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { trpc } from '@/trpc/client';
+import { useTRPC } from '@/trpc/client';
+import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { CostsKpiCards } from './costs-kpi-cards';
 import { CostsChart } from './costs-chart';
 import { CostsSectionBreakdown } from './costs-section-breakdown';
@@ -50,6 +51,8 @@ interface DateRange {
 }
 
 export function CostsDashboard() {
+  const trpc = useTRPC();
+
   const [dateRange, setDateRange] = useState<DateRange>({});
   const [selectedSections, setSelectedSections] = usePersistedState<string[]>(
     'finance.costs.selectedSections',
@@ -64,17 +67,23 @@ export function CostsDashboard() {
   const [selectedMonth, setSelectedMonth] = usePersistedState('finance.costs.selectedMonth', 'all');
   const [selectedWeek, setSelectedWeek] = usePersistedState('finance.costs.selectedWeek', 'all');
 
-  const utils = trpc.useUtils();
-  const { data: connection, isLoading: connectionLoading } = trpc.costs.connection.get.useQuery();
+  const queryClient = useQueryClient();
+  const { data: connection, isLoading: connectionLoading } = useQuery(
+    trpc.costs.connection.get.queryOptions()
+  );
 
-  const { data: filterOptions } = trpc.costs.entries.filterOptions.useQuery(undefined, {
-    enabled: !!connection?.costsDatabaseId,
-  });
+  const { data: filterOptions } = useQuery(
+    trpc.costs.entries.filterOptions.queryOptions(undefined, {
+      enabled: !!connection?.costsDatabaseId,
+    })
+  );
 
   // Fetch all entries to derive date filter options
-  const { data: allEntries } = trpc.costs.entries.list.useQuery(undefined, {
-    enabled: !!connection?.costsDatabaseId,
-  });
+  const { data: allEntries } = useQuery(
+    trpc.costs.entries.list.queryOptions(undefined, {
+      enabled: !!connection?.costsDatabaseId,
+    })
+  );
 
   // Derive available years, quarters, months, weeks from entries
   const periodFilters = useMemo(() => {
@@ -156,21 +165,25 @@ export function CostsDashboard() {
     return { from, to };
   }, [dateRange, selectedYear, selectedQuarter, selectedMonth, selectedWeek]);
 
-  const { data: kpiData, isLoading: kpisLoading } = trpc.costs.entries.kpis.useQuery(
-    {
-      startDate: effectiveDateRange.from,
-      endDate: effectiveDateRange.to,
-      vatSections: selectedSections.length > 0 ? selectedSections : undefined,
-    },
-    { enabled: !!connection?.costsDatabaseId }
+  const { data: kpiData, isLoading: kpisLoading } = useQuery(
+    trpc.costs.entries.kpis.queryOptions(
+      {
+        startDate: effectiveDateRange.from,
+        endDate: effectiveDateRange.to,
+        vatSections: selectedSections.length > 0 ? selectedSections : undefined,
+      },
+      { enabled: !!connection?.costsDatabaseId }
+    )
   );
 
-  const syncMutation = trpc.costs.sync.useMutation({
-    onSuccess: () => {
-      utils.costs.entries.invalidate();
-      utils.costs.connection.invalidate();
-    },
-  });
+  const syncMutation = useMutation(
+    trpc.costs.sync.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries(trpc.costs.entries.pathFilter());
+        queryClient.invalidateQueries(trpc.costs.connection.pathFilter());
+      },
+    })
+  );
 
   const handleSync = () => {
     syncMutation.mutate(undefined, {
@@ -253,7 +266,9 @@ export function CostsDashboard() {
           )}
         </div>
         <div className="flex gap-2">
-          <InvoiceUploadDialog onSuccess={() => utils.costs.entries.invalidate()} />
+          <InvoiceUploadDialog
+            onSuccess={() => queryClient.invalidateQueries(trpc.costs.entries.pathFilter())}
+          />
           <Button onClick={handleSync} disabled={syncMutation.isPending}>
             {syncMutation.isPending ? (
               <>
@@ -272,10 +287,10 @@ export function CostsDashboard() {
 
       {/* Sync error */}
       {syncMutation.error && (
-        <Card className="border-red-200 bg-red-50">
+        <Card className="border-destructive/30 bg-destructive/10">
           <CardContent className="flex items-center gap-2 py-3">
-            <AlertCircle className="h-5 w-5 text-red-500" />
-            <span className="text-red-700">{syncMutation.error.message}</span>
+            <AlertCircle className="h-5 w-5 text-destructive" />
+            <span className="text-destructive">{syncMutation.error.message}</span>
           </CardContent>
         </Card>
       )}
