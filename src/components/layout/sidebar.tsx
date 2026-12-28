@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Pencil, Home, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
+import { SignOutButton } from './sign-out-button';
 
 const navItems = [
   { href: '/', label: 'Home', icon: Home },
@@ -53,8 +54,9 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="border-sidebar-border border-t p-3">
+      <div className="border-sidebar-border space-y-1 border-t p-3">
         <ThemeToggle />
+        <SignOutButton />
       </div>
     </aside>
   );

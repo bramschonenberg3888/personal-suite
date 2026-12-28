@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { PrismaClient } from '@/generated/prisma/client';
+import { makeSession } from '../../helpers/auth-session';
 
 const client = {
   findServiceForDate: vi.fn(),
@@ -81,7 +82,11 @@ function setup(rows: Row[]) {
     },
   } as unknown as PrismaClient;
 
-  const caller = createCallerFactory(simplicateRouter)({ userId: DEFAULT_USER_ID, db });
+  const caller = createCallerFactory(simplicateRouter)({
+    userId: DEFAULT_USER_ID,
+    db,
+    session: makeSession(),
+  });
   const push = async (entryIds: string[]) => {
     const pending = caller.push({ entryIds });
     await vi.runAllTimersAsync();

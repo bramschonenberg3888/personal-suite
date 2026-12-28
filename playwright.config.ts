@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { ALLOWED_STATE, E2E_AUTH_ENV, E2E_BASE_URL } from './tests/e2e-auth';
 
 export default defineConfig({
   testDir: './tests',
@@ -9,21 +10,35 @@ export default defineConfig({
   reporter: 'html',
 
   use: {
-    baseURL: 'http://localhost:3088',
+    baseURL: E2E_BASE_URL,
     trace: 'on-first-retry',
   },
 
   projects: [
     {
-      name: 'chromium',
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
+      name: 'signed-in',
+      testMatch: ['homepage.spec.ts', 'api.spec.ts'],
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], storageState: ALLOWED_STATE },
+    },
+    {
+      name: 'signed-out',
+      testMatch: ['signed-out.spec.ts', 'wrong-account.spec.ts'],
+      dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],
 
   webServer: {
     command: 'npm run build && npm run start',
-    url: 'http://localhost:3088',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    url: E2E_BASE_URL,
+    // The server must run with the test-only auth env, or the setup cookies won't verify.
+    reuseExistingServer: false,
+    timeout: 180_000,
+    env: { ...E2E_AUTH_ENV, PORT: '3088' },
   },
 });

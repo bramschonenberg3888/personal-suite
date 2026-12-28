@@ -48,6 +48,10 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+/playwright/.auth/
 
 # gg browser screenshots
 /.gg/browser/
+
+.vercel
+.env*.local

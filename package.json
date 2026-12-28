@@ -25,6 +25,8 @@
     "db:backup": "node --env-file-if-exists=.env scripts/backup-db.mjs",
     "db:backup:schedule": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/schedule-backup.ps1",
     "db:backup:verify": "node scripts/backup-db.mjs --verify-latest",
+    "db:backup:hosted": "node --env-file-if-exists=.env scripts/backup-db.mjs --hosted",
+    "db:backup:hosted:verify": "node --env-file-if-exists=.env scripts/backup-db.mjs --hosted --verify-latest",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "prepare": "husky"
@@ -53,7 +55,9 @@
     "@trpc/client": "^11.37.2",
     "@trpc/server": "^11.37.2",
     "@trpc/tanstack-react-query": "^11.37.2",
+    "@vercel/functions": "4.0.6",
     "ai": "^7.1.20",
+    "better-auth": "1.7.32",
     "class-variance-authority": "^0.7.1",
     "client-only": "^0.0.1",
     "clsx": "^2.1.1",

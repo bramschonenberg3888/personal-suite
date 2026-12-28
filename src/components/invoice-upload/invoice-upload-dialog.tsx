@@ -21,7 +21,8 @@ interface InvoiceUploadDialogProps {
 type DialogState = 'idle' | 'parsing' | 'preview' | 'confirming' | 'success';
 
 const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_SIZE_MB = 3; // keep in sync with the server limit (Vercel's 4.5MB body cap)
+const MAX_SIZE = MAX_SIZE_MB * 1024 * 1024;
 
 interface ParsedData {
   name: string;
@@ -90,7 +91,7 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
       }
 
       if (file.size > MAX_SIZE) {
-        setError('File is too large. Maximum size is 5MB.');
+        setError(`File is too large. Maximum size is ${MAX_SIZE_MB}MB.`);
         return;
       }
 
@@ -206,7 +207,9 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
           >
             <Upload className="text-muted-foreground mb-3 h-8 w-8" />
             <p className="font-medium">Drop invoice here</p>
-            <p className="text-muted-foreground mt-1 text-sm">PDF, JPG, PNG, or WebP (max 5MB)</p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              PDF, JPG, PNG, or WebP (max {MAX_SIZE_MB}MB)
+            </p>
             <input
               id="invoice-file-input"
               type="file"

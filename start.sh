@@ -18,6 +18,12 @@ find_free_port() {
 PORT=$(find_free_port "$DEFAULT_PORT")
 URL="http://localhost:$PORT"
 
+if [ "$PORT" != "$DEFAULT_PORT" ]; then
+  echo "WARNING: port $DEFAULT_PORT is in use, using $PORT instead."
+  echo "         Google sign-in only works on the URL in BETTER_AUTH_URL (normally http://localhost:$DEFAULT_PORT),"
+  echo "         so free port $DEFAULT_PORT and restart to be able to sign in."
+fi
+
 # Start Docker Desktop if not running
 if ! docker info &>/dev/null; then
   echo "Starting Docker Desktop..."

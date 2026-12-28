@@ -7,6 +7,9 @@ afterEach(() => {
   cleanup();
 });
 
+// server-only throws outside a React Server Components bundle
+vi.mock('server-only', () => ({}));
+
 // Mock Next.js router
 vi.mock('next/navigation', () => ({
   useRouter: () => ({

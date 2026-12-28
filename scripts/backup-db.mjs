@@ -1,6 +1,8 @@
 // Dumps the personal_suite database, proves the dump restores, then prunes old dumps.
 //   node scripts/backup-db.mjs                 dump + restore check + retention
 //   node scripts/backup-db.mjs --verify-latest restore check of the newest dump only
+//   add --hosted to back up the hosted database (HOSTED_DATABASE_URL, a direct non-pooled URL)
+//   into backups/hosted instead; the restore check still runs in the local container.
 // Set BACKUP_COPY_DIR (e.g. a OneDrive folder) to also copy each dump to a second location.
 import { spawn, spawnSync } from 'node:child_process';
 import {
@@ -18,14 +20,21 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BACKUP_PATTERN, selectToDelete } from './backup-retention.mjs';
+import { COUNTS_SQL, compareCounts, parseCounts } from './backup-helpers.mjs';
 
 const CONTAINER = 'personal-suite-db';
 const DB = 'personal_suite';
 const CHECK_DB = 'personal_suite_restore_check'; // throwaway; the only database this script ever drops
 const PG_USER = 'postgres';
+// Client for the hosted database; its major version must be >= the server's (Neon runs 16) and
+// <= the local container's, or pg_restore there can't read the dump.
+const HOSTED_CLIENT_IMAGE = 'postgres:16-alpine';
+
+const hosted = process.argv.includes('--hosted');
+const label = hosted ? 'hosted ' : '';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const backupDir = path.join(root, 'backups', 'auto');
+const backupDir = path.join(root, 'backups', hosted ? 'hosted' : 'auto');
 const logFile = path.join(root, 'backups', 'backup.log');
 
 function log(message) {
@@ -33,6 +42,20 @@ function log(message) {
   console.log(line);
   mkdirSync(path.dirname(logFile), { recursive: true });
   appendFileSync(logFile, line + '\n');
+}
+
+// The URL is passed to the container by name, so it never appears in a command line.
+function hostedClient(shellCommand, extraEnv = {}) {
+  if (!process.env.HOSTED_DATABASE_URL) {
+    throw new Error(
+      'HOSTED_DATABASE_URL is not set (use the direct, non-pooled connection string)'
+    );
+  }
+  const names = ['HOSTED_DATABASE_URL', ...Object.keys(extraEnv)].flatMap((n) => ['-e', n]);
+  return {
+    args: ['run', '--rm', ...names, HOSTED_CLIENT_IMAGE, 'sh', '-c', shellCommand],
+    env: { ...process.env, ...extraEnv },
+  };
 }
 
 function docker(args, input) {
@@ -54,20 +77,26 @@ function psql(db, sql) {
   return r.out;
 }
 
-function tableCounts(db) {
-  const counts = {};
-  for (const table of psql(db, "select tablename from pg_tables where schemaname='public'")
-    .split('\n')
-    .filter(Boolean)) {
-    if (!/^[A-Za-z0-9_]+$/.test(table)) throw new Error(`Unexpected table name: ${table}`);
-    counts[table] = Number(psql(db, `select count(*) from "${table}"`));
+function liveCounts() {
+  if (!hosted) return parseCounts(psql(DB, COUNTS_SQL));
+  const { args, env } = hostedClient('psql "$HOSTED_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$SQL"', {
+    SQL: COUNTS_SQL,
+  });
+  const result = spawnSync('docker', args, { env, maxBuffer: 1 << 24 });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`psql failed on the hosted database: ${result.stderr.toString().trim()}`);
   }
-  return counts;
+  return parseCounts(result.stdout.toString());
 }
 
 function dump(target) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', ['exec', CONTAINER, 'pg_dump', '-U', PG_USER, '-Fc', DB]);
+    // --no-owner/--no-privileges: the hosted role doesn't exist in the local restore-check database
+    const { args, env } = hosted
+      ? hostedClient('pg_dump -Fc --no-owner --no-privileges "$HOSTED_DATABASE_URL"')
+      : { args: ['exec', CONTAINER, 'pg_dump', '-U', PG_USER, '-Fc', DB], env: process.env };
+    const child = spawn('docker', args, { env });
     const out = createWriteStream(target);
     let stderr = '';
     child.stderr.on('data', (d) => (stderr += d));
@@ -82,23 +111,24 @@ function dump(target) {
 }
 
 function verifyRestore(file) {
-  const live = tableCounts(DB);
+  const live = liveCounts();
   psql('postgres', `drop database if exists ${CHECK_DB}`);
   psql('postgres', `create database ${CHECK_DB}`);
   try {
-    const restore = docker(
-      ['pg_restore', '-U', PG_USER, '-d', CHECK_DB, '--exit-on-error'],
-      readFileSync(file)
-    );
+    // Neon adds a pg_attver column option that plain Postgres rejects, so hosted dumps are
+    // replayed as SQL with just those lines removed.
+    const restoreArgs = hosted
+      ? [
+          'sh',
+          '-c',
+          String.raw`set -o pipefail; pg_restore --no-owner -f - | grep -Ev '^ALTER TABLE ONLY .* SET \(pg_attver=[0-9]+\);$' | psql -U ${PG_USER} -d ${CHECK_DB} -q -v ON_ERROR_STOP=1 -o /dev/null`,
+        ]
+      : ['pg_restore', '-U', PG_USER, '-d', CHECK_DB, '--exit-on-error'];
+    const restore = docker(restoreArgs, readFileSync(file));
     if (restore.code !== 0) throw new Error(`pg_restore failed: ${restore.err}`);
 
-    const restored = tableCounts(CHECK_DB);
-    const problems = [];
-    for (const [table, count] of Object.entries(live)) {
-      if (!(table in restored)) problems.push(`${table} missing in restore`);
-      else if (restored[table] !== count)
-        problems.push(`${table}: live ${count}, restored ${restored[table]}`);
-    }
+    const restored = parseCounts(psql(CHECK_DB, COUNTS_SQL));
+    const problems = compareCounts(live, restored);
     if (problems.length) {
       throw new Error(
         `restore differs from live (a write during the backup can cause this; run again): ${problems.join('; ')}`
@@ -118,11 +148,11 @@ function listBackups() {
 async function main() {
   if (process.argv.includes('--verify-latest')) {
     const latest = listBackups().sort().at(-1);
-    if (!latest) throw new Error('No backups found in backups/auto');
+    if (!latest) throw new Error(`No backups found in ${path.relative(root, backupDir)}`);
     const started = Date.now();
     const summary = verifyRestore(path.join(backupDir, latest));
     log(
-      `restore check OK for ${latest}: ${summary} (restore took ${((Date.now() - started) / 1000).toFixed(1)}s)`
+      `${label}restore check OK for ${latest}: ${summary} (restore took ${((Date.now() - started) / 1000).toFixed(1)}s)`
     );
     return;
   }
@@ -151,14 +181,15 @@ async function main() {
 
   const summary = verifyRestore(final);
   log(
-    `backup OK: ${name} (${(statSync(final).size / 1024).toFixed(0)} KB), restore check: ${summary}`
+    `${label}backup OK: ${name} (${(statSync(final).size / 1024).toFixed(0)} KB), restore check: ${summary}`
   );
 
   const copyDir = process.env.BACKUP_COPY_DIR;
   if (copyDir) {
-    mkdirSync(copyDir, { recursive: true });
-    copyFileSync(final, path.join(copyDir, name));
-    log(`copied to ${copyDir}`);
+    const target = hosted ? path.join(copyDir, 'hosted') : copyDir;
+    mkdirSync(target, { recursive: true });
+    copyFileSync(final, path.join(target, name));
+    log(`copied to ${target}`);
   }
 
   for (const old of selectToDelete(listBackups())) {
@@ -168,6 +199,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  log(`backup FAILED: ${error.message}`);
+  log(`${label}backup FAILED: ${error.message}`);
   process.exit(1);
 });

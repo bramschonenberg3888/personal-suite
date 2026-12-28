@@ -7,13 +7,15 @@ import { toCents } from '@/lib/finance/money';
 import { quarterOf } from '@/lib/finance/vat';
 
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
-const MAX_BASE64_SIZE = 7 * 1024 * 1024; // ~7MB base64 for ~5MB file
+// Vercel rejects request bodies over 4.5MB; a 3MB file is ~4MB as base64.
+export const MAX_FILE_SIZE_MB = 3;
+const MAX_BASE64_SIZE = Math.ceil((MAX_FILE_SIZE_MB * 1024 * 1024 * 4) / 3);
 
 export const invoiceUploadRouter = createTRPCRouter({
   parse: protectedProcedure
     .input(
       z.object({
-        base64: z.string().max(MAX_BASE64_SIZE, 'File too large (max 5MB)'),
+        base64: z.string().max(MAX_BASE64_SIZE, `File too large (max ${MAX_FILE_SIZE_MB}MB)`),
         fileName: z.string(),
         mimeType: z.enum(ALLOWED_MIME_TYPES, {
           error: 'Unsupported file type. Use PDF, JPG, PNG, or WebP.',

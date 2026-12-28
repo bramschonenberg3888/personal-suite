@@ -45,6 +45,23 @@ describe('Environment Variable Validation Schemas', () => {
     });
   });
 
+  describe('DIRECT_DATABASE_URL schema', () => {
+    const schema = z.url().optional();
+
+    it('should accept a valid URL', () => {
+      const url = 'postgresql://user:password@db.example.com:5432/database?sslmode=require';
+      expect(schema.parse(url)).toBe(url);
+    });
+
+    it('should be optional', () => {
+      expect(schema.parse(undefined)).toBeUndefined();
+    });
+
+    it('should reject an invalid URL', () => {
+      expect(() => schema.parse('not-a-url')).toThrow();
+    });
+  });
+
   describe('NODE_ENV schema', () => {
     const schema = z.enum(['development', 'test', 'production']).default('development');
 

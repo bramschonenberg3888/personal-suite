@@ -1,17 +1,13 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { PrismaClient } from '@/generated/prisma/client';
+import { makeSession } from '../helpers/auth-session';
 
-// Mock React cache to return the function as-is (no caching in tests)
-vi.mock('react', () => ({
-  cache: (fn: unknown) => fn,
-}));
-
-// Use vi.hoisted to create mock functions before vi.mock is hoisted
-const { mockUserFindUnique, mockUserCreate } = vi.hoisted(() => ({
+const { mockUserFindUnique, mockUserCreate, mockGetAllowedSession } = vi.hoisted(() => ({
   mockUserFindUnique: vi.fn(),
   mockUserCreate: vi.fn(),
+  mockGetAllowedSession: vi.fn(),
 }));
 
-// Mock the db module with proper hoisting
 vi.mock('@/lib/db', () => ({
   db: {
     user: {
@@ -21,43 +17,58 @@ vi.mock('@/lib/db', () => ({
   },
 }));
 
-// Import after mocking
-import { createTRPCContext, DEFAULT_USER_ID } from '@/trpc/init';
+vi.mock('@/lib/auth', () => ({
+  getAllowedSession: mockGetAllowedSession,
+}));
 
-describe('tRPC Init - createTRPCContext', () => {
+import {
+  createCallerFactory,
+  createTRPCContext,
+  createTRPCRouter,
+  DEFAULT_USER_ID,
+  protectedProcedure,
+} from '@/trpc/init';
+
+const headers = new Headers({ cookie: 'better-auth.session_token=x' });
+
+describe('tRPC Init', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  afterEach(() => {
     vi.resetAllMocks();
   });
 
-  describe('DEFAULT_USER_ID', () => {
-    it('should export the correct DEFAULT_USER_ID', () => {
-      expect(DEFAULT_USER_ID).toBe('default-user');
-    });
+  it('exports the default user id', () => {
+    expect(DEFAULT_USER_ID).toBe('default-user');
   });
 
   describe('createTRPCContext', () => {
-    it('should return default userId when default user exists', async () => {
+    it('passes the request headers to the session check', async () => {
+      mockGetAllowedSession.mockResolvedValue(null);
+
+      await createTRPCContext({ headers });
+
+      expect(mockGetAllowedSession).toHaveBeenCalledWith(headers);
+    });
+
+    it('returns the session and default userId for an allowed session', async () => {
+      const session = makeSession();
+      mockGetAllowedSession.mockResolvedValue(session);
       mockUserFindUnique.mockResolvedValue({ id: DEFAULT_USER_ID, name: 'User' });
 
-      const context = await createTRPCContext();
+      const context = await createTRPCContext({ headers });
 
+      expect(context.session).toBe(session);
       expect(context.userId).toBe(DEFAULT_USER_ID);
-      expect(mockUserFindUnique).toHaveBeenCalledWith({ where: { id: DEFAULT_USER_ID } });
       expect(mockUserCreate).not.toHaveBeenCalled();
     });
 
-    it('should create default user if it does not exist', async () => {
+    it('creates the default user if it does not exist', async () => {
+      mockGetAllowedSession.mockResolvedValue(makeSession());
       mockUserFindUnique.mockResolvedValue(null);
       mockUserCreate.mockResolvedValue({ id: DEFAULT_USER_ID, name: 'User' });
 
-      const context = await createTRPCContext();
+      const context = await createTRPCContext({ headers });
 
       expect(context.userId).toBe(DEFAULT_USER_ID);
-      expect(mockUserFindUnique).toHaveBeenCalledWith({ where: { id: DEFAULT_USER_ID } });
       expect(mockUserCreate).toHaveBeenCalledWith({
         data: {
           id: DEFAULT_USER_ID,
@@ -67,17 +78,44 @@ describe('tRPC Init - createTRPCContext', () => {
       });
     });
 
-    it('should handle db error when finding user', async () => {
-      mockUserFindUnique.mockRejectedValue(new Error('Database connection failed'));
+    it('does not touch the database without an allowed session', async () => {
+      mockGetAllowedSession.mockResolvedValue(null);
 
-      await expect(createTRPCContext()).rejects.toThrow('Database connection failed');
+      const context = await createTRPCContext({ headers });
+
+      expect(context.session).toBeNull();
+      expect(context.userId).toBeNull();
+      expect(mockUserFindUnique).not.toHaveBeenCalled();
     });
 
-    it('should handle db error when creating user', async () => {
-      mockUserFindUnique.mockResolvedValue(null);
-      mockUserCreate.mockRejectedValue(new Error('Failed to create user'));
+    it('propagates database errors', async () => {
+      mockGetAllowedSession.mockResolvedValue(makeSession());
+      mockUserFindUnique.mockRejectedValue(new Error('Database connection failed'));
 
-      await expect(createTRPCContext()).rejects.toThrow('Failed to create user');
+      await expect(createTRPCContext({ headers })).rejects.toThrow('Database connection failed');
+    });
+  });
+
+  describe('protectedProcedure', () => {
+    const router = createTRPCRouter({
+      whoami: protectedProcedure.query(({ ctx }) => ctx.userId),
+    });
+    const db = {} as PrismaClient;
+
+    it('rejects a request without an allowed session', async () => {
+      const caller = createCallerFactory(router)({ db, session: null, userId: null });
+
+      await expect(caller.whoami()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    });
+
+    it('runs the procedure for an allowed session', async () => {
+      const caller = createCallerFactory(router)({
+        db,
+        session: makeSession(),
+        userId: DEFAULT_USER_ID,
+      });
+
+      await expect(caller.whoami()).resolves.toBe(DEFAULT_USER_ID);
     });
   });
 });
