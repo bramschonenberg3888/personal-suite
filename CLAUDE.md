@@ -45,7 +45,9 @@ Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); exte
 
 <!-- gg:init:end -->
 
-## Design System (Ocean + Plus Jakarta Sans)
+## Design System (neutral greyscale + blue accent, Geist)
+
+Same visual system as the Synkr project (`../synkr`): tokens live in `src/app/globals.css`, radius 0.625rem, Geist font, tabular numbers on `body`, theme follows the system by default. Page titles use `PageHeader` (`src/components/layout/page-header.tsx`); the shell is `app-shell.tsx` + `sidebar.tsx`. The drawing editor relies on `-m-6` matching the shell's `p-6`.
 
 **Use shadcn/ui components.** Install: `npx shadcn@latest add [component-name]`
 
@@ -64,7 +66,7 @@ Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); exte
 
 **Color meanings:**
 
-- `primary` - Main actions, links (Ocean blue)
+- `primary` - Main actions, links (blue accent)
 - `muted` - Disabled states, subtle backgrounds
 - `destructive` - Delete, error actions
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { PageHeader } from '@/components/layout/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RevenueDashboard } from '@/components/revenue/revenue-dashboard';
 import { CostsDashboard } from '@/components/costs/costs-dashboard';
@@ -27,12 +28,7 @@ export function FinanceContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Finance</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Track your revenue and costs from Notion
-        </p>
-      </div>
+      <PageHeader title="Finance" description="Track your revenue and costs from Notion" />
 
       {!mounted ? (
         <div className="bg-muted h-10 w-full animate-pulse rounded-lg" />

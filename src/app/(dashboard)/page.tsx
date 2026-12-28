@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Pencil, Wallet } from 'lucide-react';
 import Link from 'next/link';
+import { PageHeader } from '@/components/layout/page-header';
 
 const features = [
   {
@@ -20,10 +21,10 @@ const features = [
 export default function DashboardPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Welcome to Personal Suite</h1>
-        <p className="text-muted-foreground">Your personal dashboard for finance and drawings.</p>
-      </div>
+      <PageHeader
+        title="Welcome to Personal Suite"
+        description="Your personal dashboard for finance and drawings."
+      />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {features.map((feature) => {
