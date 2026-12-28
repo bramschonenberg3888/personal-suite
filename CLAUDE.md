@@ -47,9 +47,15 @@ Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); exte
 
 <!-- gg:init:end -->
 
-## Hosting (pivot from local-only to Vercel + Neon)
+## Direction: the app becomes the source of truth
 
-The app began as a local-only tool (no login, Docker Postgres, `127.0.0.1`). The decided direction is to run it online, production only: **Google login (step 2) → Neon Postgres + Vercel Hobby (step 3)**. Plans with full reasoning, steps and risks: `.gg/plans/step2-google-login.md`, `.gg/plans/step3-hosted-db-vercel.md` (its **Status** section is the source of truth for what is done and what is left).
+The main pivot (full detail and open questions in `.gg/plans/pivot-app-as-source-of-truth.md`): the app, not Notion, is the system of record for everything. Notion is only a way to register hours, which are sent to the app; everything else happens in the app. Open: whether to cut Notion out completely and log hours in the app itself (phone-friendly). Decided: Neon as the database, Google sign-in, invoices kept in a predefined folder on the user's PC (path to be defined), imported by a manual push from desktop. Open tension: a hosted app can't read a local folder, so that step needs a local component.
+
+**The code below still describes the pre-pivot state** (Notion sync mirrors Notion and may delete local rows; invoice upload writes to Notion). Don't build new features on the assumption that Notion stays authoritative, and don't change the sync or invoice flow without a plan.
+
+## Hosting (needed for the pivot: Vercel + Neon)
+
+The app began as a local-only tool (no login, Docker Postgres, `127.0.0.1`). Hosting is a prerequisite of the pivot, production only: **Google login (step 2) → Neon Postgres + Vercel Hobby (step 3)**. Plans with full reasoning, steps and risks: `.gg/plans/step2-google-login.md`, `.gg/plans/step3-hosted-db-vercel.md` (its **Status** section is the source of truth for what is done and what is left).
 
 - **Neon:** project `damp-dawn-99176905` (`personal-suite`, aws-eu-central-1, PG16, DB `personal_suite`, role `personal_suite_owner`). Holds a verified copy of the local data (12 tables, 599 rows; per-table checksums matched). Managed with the `neon` CLI.
 - **Vercel:** project `personal-suite` (`prj_Zu5QJUkDkOa5XnANicWQOu6jFBZW`, team `brams-projects-5d45f018`, linked in `.vercel/`, gitignored). Domain `personal-suite-eight.vercel.app`. Functions in `fra1`, Next.js preset, Node 24.x, **preview deployments off** (Google needs fixed redirect URIs). Project settings the CLI can't set were changed through the REST API with the CLI token.

@@ -4,7 +4,7 @@
 
 **Steps 1-13 done. Step 14 (Google) is blocked on the user. Steps 15-16 not started. Nothing is deployed yet.**
 
-Why this plan exists: the app started local-only (no login, Docker Postgres, `127.0.0.1`). The decision was to put it online, which needed login first (step 2) and then a hosted database and host (this plan).
+Why this plan exists: the app started local-only (no login, Docker Postgres, `127.0.0.1`). The bigger goal is to make the app the source of truth with Notion only for registering hours (see `pivot-app-as-source-of-truth.md`), which needs it online: login first (step 2), then a hosted database and host (this plan).
 
 Done, with deviations from the plan:
 
