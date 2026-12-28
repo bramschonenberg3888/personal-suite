@@ -49,9 +49,9 @@ Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); exte
 
 ## Direction: the app becomes the source of truth
 
-The main pivot (full detail and open questions in `.gg/plans/pivot-app-as-source-of-truth.md`): the app, not Notion, is the system of record for everything. Notion is only a way to register hours, which are sent to the app; everything else happens in the app. Open: whether to cut Notion out completely and log hours in the app itself (phone-friendly). Decided: Neon as the database, Google sign-in, invoices kept in a predefined folder on the user's PC (path to be defined), imported by a manual push from desktop. Open tension: a hosted app can't read a local folder, so that step needs a local component.
+The main pivot (full detail and open questions in `.gg/plans/pivot-app-as-source-of-truth.md`): the app, not Notion, is the system of record for everything. Notion is to be cut out completely: hours are registered directly in the app (must work on a phone) and everything else happens there too. Decided: Neon as the database, Google sign-in, invoices kept in a predefined folder on the user's PC (path to be defined), imported by a manual push from desktop. Open tension: a hosted app can't read a local folder, so that step needs a local component.
 
-**The code below still describes the pre-pivot state** (Notion sync mirrors Notion and may delete local rows; invoice upload writes to Notion). Don't build new features on the assumption that Notion stays authoritative, and don't change the sync or invoice flow without a plan.
+**The code below still describes the pre-pivot state** (Notion sync mirrors Notion and may delete local rows; invoice upload writes to Notion). Don't build new features on top of Notion, and don't change the sync or invoice flow without a plan.
 
 ## Hosting (needed for the pivot: Vercel + Neon)
 

@@ -1,12 +1,12 @@
-# Pivot: the app is the source of truth, Notion is only for registering
+# Pivot: the app is the source of truth, Notion is cut out
 
 The main direction for this project. Google login (`step2-google-login.md`) and the hosted setup (`step3-hosted-db-vercel.md`) exist to make it possible; they are prerequisites, not the goal. Written 2026-12-28 from the user's own words in the session. No code for the pivot itself exists yet.
 
 ## What the user wants
 
-- **The app is the source of truth for everything**, not only cost invoices. Notion stops being the system of record.
-- **Notion is only a way to register things.** Today that means hours: the user logs hours in Notion, simply and plainly, sends them to the app, and does everything else (revenue, costs, VAT, invoices, pushing to Simplicate) in the app.
-- **Open question the user raised:** cut Notion out completely and register hours directly in the app, ideally usable from a phone. Not decided; the user asked whether it is a good idea.
+- **The app is the source of truth for everything**, not only cost invoices.
+- **Notion is cut out completely.** The user registers hours directly in the app (decided later in the same session; the first idea was to keep Notion only for logging hours and send them over). Everything else (revenue, costs, VAT, invoices, pushing to Simplicate) is also done in the app.
+- **Hours entry should work on a phone**, since the user wants to be able to register hours from it.
 
 ## Decisions so far
 
@@ -19,8 +19,9 @@ The main direction for this project. Google login (`step2-google-login.md`) and 
 
 - **Notion as source of truth today:** the `revenue` and `costs` routers sync from Notion and mirror it, including the mass-delete guard (`src/lib/finance/sync.ts`) which assumes Notion is right and the DB a copy. Once the app is the truth, a sync must not delete or overwrite app data; it should only import new hours.
 - **Invoice upload** (`invoiceUpload` router) writes to Notion and to local `CostEntry`. Under the pivot the write to Notion goes away and the file lives in the local folder.
-- **Credentials/env:** `NOTION_API_KEY` stays only while Notion is used for hours; it goes away if hours are registered in the app.
-- **Hours registration in the app** (if Notion is cut out entirely) needs a phone-friendly entry screen, so the hosted app matters more.
+- **Credentials/env:** `NOTION_API_KEY` and the `NotionConnection` table go away once Notion is removed.
+- **Hours registration in the app** needs a phone-friendly entry screen (a new feature), which is why the hosted app matters.
+- **Existing data:** the 506 revenue and 65 cost entries came from Notion. They stay in the database and become the app's own records; Notion ids on them lose their meaning. A final import from Notion before cutting it is worth considering so nothing registered there is lost.
 
 ## Tension to resolve before building the invoice part
 
@@ -29,9 +30,8 @@ The app is going to run on Vercel, but invoices are meant to stay in a folder on
 ## Suggested order
 
 1. Finish hosting: Google credentials, production deploy, limits re-check (`step3` steps 14-16).
-2. Decide whether Notion is cut completely or kept only for hours.
-3. Make the sync non-destructive / import-only (or remove it), then drop the Notion write from invoice upload.
+2. Build hours entry in the app, mobile-friendly, so Notion is no longer needed for registering.
+3. Do a last import from Notion, then remove the Notion sync, `NotionConnection`, `NOTION_API_KEY` and the Notion write from invoice upload (with a migration, never `db push`).
 4. Settle the local invoice folder and how the app picks files up.
-5. If Notion goes: build hours entry in the app, mobile-friendly.
 
 Each of these needs its own plan before code.
