@@ -55,7 +55,7 @@ export function FinanceContent() {
 
           <TabsContent value="revenue">
             <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
-              <TabsList>
+              <TabsList variant="line">
                 <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
                 <TabsTrigger value="targets">Targets</TabsTrigger>
                 <TabsTrigger value="invoices">Invoices</TabsTrigger>

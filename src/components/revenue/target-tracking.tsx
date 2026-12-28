@@ -446,8 +446,8 @@ export function TargetTracking() {
               <AreaChart data={analytics.monthlyBreakdown}>
                 <defs>
                   <linearGradient id="cumulativeActualGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
@@ -481,7 +481,7 @@ export function TargetTracking() {
                   type="monotone"
                   dataKey="cumulativeActual"
                   name="Actual"
-                  stroke="#3b82f6"
+                  stroke="var(--primary)"
                   strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#cumulativeActualGrad)"
@@ -489,13 +489,13 @@ export function TargetTracking() {
                 {analytics.isCurrentYear && (
                   <ReferenceLine
                     x={analytics.monthlyBreakdown.find((m) => m.isCurrent)?.monthName}
-                    stroke="#3b82f6"
+                    stroke="var(--primary)"
                     strokeDasharray="3 3"
                     label={{
                       value: 'Now',
                       position: 'top',
                       fontSize: 10,
-                      fill: '#3b82f6',
+                      fill: 'var(--primary)',
                     }}
                   />
                 )}
@@ -504,7 +504,7 @@ export function TargetTracking() {
           </div>
           <div className="mt-4 flex flex-wrap gap-4 text-sm">
             <div className="flex items-center gap-2">
-              <div className="h-3 w-3 rounded bg-[#3b82f6]" />
+              <div className="h-3 w-3 rounded bg-primary" />
               <span>Actual cumulative</span>
             </div>
             <div className="flex items-center gap-2">
@@ -512,7 +512,7 @@ export function TargetTracking() {
               <span>Target cumulative</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className="h-3 w-0.5 border-l-2 border-dashed border-[#3b82f6]" />
+              <div className="h-3 w-0.5 border-l-2 border-dashed border-primary" />
               <span>Current month</span>
             </div>
           </div>
@@ -570,7 +570,7 @@ export function TargetTracking() {
                           : entry.isAchieved
                             ? '#10b981'
                             : entry.isCurrent
-                              ? '#3b82f6'
+                              ? 'var(--primary)'
                               : '#f59e0b'
                       }
                     />

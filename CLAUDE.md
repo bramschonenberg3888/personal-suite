@@ -19,7 +19,7 @@ Pages are client components calling tRPC; there are no server-component DB reads
 ## Gotchas / invariants
 
 - **Backups:** a daily Windows task (`personal-suite-db-backup`) runs `scripts/backup-db.mjs`: dump → restore into a throwaway DB → compare row counts → prune (14 newest + one per month for 6 months). Dumps live in `backups/auto/` (gitignored), log in `backups/backup.log`. `bun db:backup` / `db:backup:verify` / `db:backup:schedule`. The script only ever drops `personal_suite_restore_check`.
-- **Status colours** are semantic tokens (`text-success`, `bg-warning/10`, `border-destructive/30`, `text-info`); never use palette classes like `text-green-600`. Chart fills may stay hex. Chart tooltip styles use `var(--card)`, not `hsl(var(--card))` (the theme variables are oklch).
+- **Status colours** are semantic tokens (`text-success`, `bg-warning/10`, `border-destructive/30`, `text-info`); never use palette classes like `text-green-600`. Chart fills may stay hex for categorical palettes, but the main series uses `var(--primary)` so charts follow the theme accent. `TabsList variant="line"` is the underlined sub-navigation style; the default is a pill group. Chart tooltip styles use `var(--card)`, not `hsl(var(--card))` (the theme variables are oklch).
 
 - **No auth.** `createTRPCContext` hardcodes `DEFAULT_USER_ID = 'default-user'` and auto-creates that user; `protectedProcedure` is a pass-through. Never assume a session exists.
 - **Schema changes go through migrations, never `db push` / `migrate dev`.** Edit `schema.prisma` → `bun db:migration:new <name>` (writes SQL, doesn't apply) → review → `bun db:migrate` (`migrate deploy`) → `bun db:generate`.

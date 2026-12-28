@@ -123,7 +123,7 @@ export function RevenueOverTimeChart({
             {chartType === 'bar' ? (
               <BarChart data={data}>
                 {axes}
-                <Bar dataKey="revenue" name="Revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="revenue" name="Revenue" fill="var(--primary)" radius={[4, 4, 0, 0]} />
               </BarChart>
             ) : chartType === 'line' ? (
               <LineChart data={data}>
@@ -132,17 +132,17 @@ export function RevenueOverTimeChart({
                   type="monotone"
                   dataKey="revenue"
                   name="Revenue"
-                  stroke="#3b82f6"
+                  stroke="var(--primary)"
                   strokeWidth={2}
-                  dot={{ fill: '#3b82f6', strokeWidth: 2 }}
+                  dot={{ fill: 'var(--primary)', strokeWidth: 2 }}
                 />
               </LineChart>
             ) : (
               <AreaChart data={data}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 {axes}
@@ -150,7 +150,7 @@ export function RevenueOverTimeChart({
                   type="monotone"
                   dataKey="revenue"
                   name="Revenue"
-                  stroke="#3b82f6"
+                  stroke="var(--primary)"
                   fillOpacity={1}
                   fill="url(#colorRevenue)"
                 />

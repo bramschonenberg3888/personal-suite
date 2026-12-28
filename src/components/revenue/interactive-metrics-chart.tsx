@@ -97,7 +97,7 @@ const METRIC_LABELS: Record<Metric, string> = {
 };
 
 const METRIC_COLORS: Record<Metric, string> = {
-  revenue: '#3b82f6',
+  revenue: 'var(--primary)',
   netIncome: '#10b981',
   hours: '#8b5cf6',
 };
