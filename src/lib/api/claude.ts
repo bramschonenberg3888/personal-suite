@@ -31,10 +31,10 @@ export const parsedInvoiceSchema = z.object({
     .optional()
     .describe('Any VAT-related remarks, e.g. reverse charge, exempt, or margin scheme'),
   vatSection: z
-    .string()
+    .enum(['5b', '4a'])
     .optional()
     .describe(
-      'The Dutch BTW aangifte section. Use "4a" when the supplier is outside the EU (e.g. US/UK companies — no VAT charged but reverse charge applies). Use "5b Voorbelasting" for standard EU purchases with VAT charged. Omit if unclear.'
+      'The Dutch BTW aangifte section. Use "4a" when the supplier is outside the EU (e.g. US/UK companies — no VAT charged but reverse charge applies). Use "5b" when Dutch VAT is charged on the invoice. Omit if unclear or if neither applies.'
     ),
   confidence: z
     .number()
@@ -84,7 +84,8 @@ export async function parseInvoice(fileBase64: string, mimeType: string): Promis
       'BTW is the Dutch term for VAT. ' +
       'Amounts should be in euros. ' +
       'For vatSection: set to "4a" if the supplier is based outside the EU (e.g. US, UK, or other non-EU countries) — these invoices typically have no VAT charged and Dutch reverse-charge rules apply. ' +
-      'Set vatSection to "5b Voorbelasting" for standard EU supplier invoices that include VAT. ' +
+      'Set vatSection to "5b" for invoices that charge Dutch VAT. ' +
+      'Omit vatSection when unclear or when neither applies, such as a supplier in another EU country that reverse-charges the VAT. ' +
       'If a field is not clearly present in the document, omit it rather than guessing. ' +
       'Set the confidence score based on how clearly the information was present in the document.',
     messages: [

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
+import { dateString } from '../inputs';
 import { Prisma, type Invoice, type PrismaClient } from '@/generated/prisma/client';
 import {
   DEFAULT_VAT_RATE,
@@ -24,13 +25,6 @@ const INVOICE_MONEY_FIELDS = [
 ] as const;
 const ENTRY_MONEY_FIELDS = ['rate', 'revenue', 'taxReservation', 'netIncome'] as const;
 
-const dateString = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-  }, 'Not a valid date');
 const vatRate = z.number().min(0).max(1);
 const notes = z.string().trim().max(2000);
 const entryIds = z.array(z.string().min(1)).min(1).max(MAX_ENTRIES);

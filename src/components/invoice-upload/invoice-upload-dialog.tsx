@@ -9,45 +9,53 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTRPC } from '@/trpc/client';
 import { useMutation } from '@tanstack/react-query';
-import { InvoicePreviewForm } from './invoice-preview-form';
+import type { inferRouterOutputs } from '@trpc/server';
+import type { AppRouter } from '@/trpc/routers/_app';
+import { CostForm } from '@/components/costs/cost-form';
 
-interface InvoiceUploadDialogProps {
-  onSuccess?: () => void;
-}
-
-type DialogState = 'idle' | 'parsing' | 'preview' | 'confirming' | 'success';
+type DialogState = 'idle' | 'parsing' | 'preview' | 'success';
 
 const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 const MAX_SIZE_MB = 3; // keep in sync with the server limit (Vercel's 4.5MB body cap)
 const MAX_SIZE = MAX_SIZE_MB * 1024 * 1024;
 
-interface ParsedData {
-  name: string;
-  amountExclVat: number;
-  vat: number;
-  invoiceDate: string;
-  description?: string;
-  vatRemarks?: string;
-  vatSection?: string;
-  confidence: number;
+type ParsedInvoice = inferRouterOutputs<AppRouter>['invoiceUpload']['parse'];
+
+function ConfidenceBadge({ confidence }: { confidence: number }) {
+  if (confidence >= 0.8) {
+    return (
+      <Badge className="bg-primary/10 text-primary hover:bg-primary/10">High confidence</Badge>
+    );
+  }
+  if (confidence >= 0.5) {
+    return (
+      <Badge className="bg-warning/10 text-warning hover:bg-warning/10">Medium confidence</Badge>
+    );
+  }
+  return (
+    <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/10">
+      Low confidence
+    </Badge>
+  );
 }
 
-export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
+export function InvoiceUploadDialog() {
   const trpc = useTRPC();
 
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<DialogState>('idle');
   const [isDragging, setIsDragging] = useState(false);
-  const [parsedData, setParsedData] = useState<ParsedData | null>(null);
+  const [parsedData, setParsedData] = useState<ParsedInvoice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const parseMutation = useMutation(
     trpc.invoiceUpload.parse.mutationOptions({
       onSuccess: (data) => {
-        setParsedData(data as ParsedData);
+        setParsedData(data);
         setState('preview');
       },
       onError: (err) => {
@@ -64,22 +72,13 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
     setIsDragging(false);
   }, []);
 
-  const confirmMutation = useMutation(
-    trpc.invoiceUpload.confirm.mutationOptions({
-      onSuccess: () => {
-        setState('success');
-        setTimeout(() => {
-          setOpen(false);
-          resetState();
-          onSuccess?.();
-        }, 2000);
-      },
-      onError: (err) => {
-        setError(err.message);
-        setState('preview');
-      },
-    })
-  );
+  const handleSaved = () => {
+    setState('success');
+    setTimeout(() => {
+      setOpen(false);
+      resetState();
+    }, 2000);
+  };
 
   const processFile = useCallback(
     (file: File) => {
@@ -145,22 +144,6 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
     [processFile]
   );
 
-  const handleConfirm = useCallback(
-    (data: {
-      name: string;
-      amountExclVat: number;
-      vat: number;
-      invoiceDate: string;
-      description?: string;
-      vatRemarks?: string;
-      vatSection?: string;
-    }) => {
-      setState('confirming');
-      confirmMutation.mutate(data);
-    },
-    [confirmMutation]
-  );
-
   return (
     <Dialog
       open={open}
@@ -170,12 +153,12 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <Upload className="mr-2 h-4 w-4" />
+        <Button variant="outline" className="h-11 md:h-9">
+          <Upload />
           Upload Invoice
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Upload Invoice</DialogTitle>
         </DialogHeader>
@@ -227,19 +210,21 @@ export function InvoiceUploadDialog({ onSuccess }: InvoiceUploadDialogProps) {
           </div>
         )}
 
-        {(state === 'preview' || state === 'confirming') && parsedData && (
-          <InvoicePreviewForm
-            data={parsedData}
-            onConfirm={handleConfirm}
-            onCancel={resetState}
-            isSubmitting={state === 'confirming'}
-          />
+        {state === 'preview' && parsedData && (
+          <div className="space-y-4">
+            <ConfidenceBadge confidence={parsedData.confidence} />
+            <CostForm
+              initial={{ ...parsedData, supplier: parsedData.name, date: parsedData.invoiceDate }}
+              onSaved={handleSaved}
+              onCancel={resetState}
+            />
+          </div>
         )}
 
         {state === 'success' && (
           <div className="flex flex-col items-center justify-center py-8">
             <CheckCircle2 className="h-8 w-8 text-success" />
-            <p className="mt-3 font-medium">Invoice created successfully!</p>
+            <p className="mt-3 font-medium">Cost saved</p>
             <Button
               variant="ghost"
               className="mt-4"

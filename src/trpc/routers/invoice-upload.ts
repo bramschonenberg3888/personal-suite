@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
-import { parseInvoice, parsedInvoiceSchema } from '@/lib/api/claude';
-import { createCostEntryInNotion } from '@/lib/api/notion-costs';
-import { toCents } from '@/lib/finance/money';
-import { quarterOf } from '@/lib/finance/vat';
+import { parseInvoice } from '@/lib/api/claude';
 
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
 // Vercel rejects request bodies over 4.5MB; a 3MB file is ~4MB as base64.
@@ -33,63 +30,5 @@ export const invoiceUploadRouter = createTRPCRouter({
             error instanceof Error ? error.message : 'Failed to parse invoice. Please try again.',
         });
       }
-    }),
-
-  confirm: protectedProcedure
-    .input(
-      z.object({
-        name: parsedInvoiceSchema.shape.name,
-        amountExclVat: parsedInvoiceSchema.shape.amountExclVat,
-        vat: parsedInvoiceSchema.shape.vat,
-        invoiceDate: parsedInvoiceSchema.shape.invoiceDate,
-        description: parsedInvoiceSchema.shape.description,
-        vatRemarks: parsedInvoiceSchema.shape.vatRemarks,
-        vatSection: parsedInvoiceSchema.shape.vatSection,
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const connection = await ctx.db.notionConnection.findUnique({
-        where: { userId: ctx.userId },
-      });
-
-      if (!connection?.costsDatabaseId) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'No Notion costs database configured.',
-        });
-      }
-
-      // Create in Notion
-      const notionPageId = await createCostEntryInNotion(connection.costsDatabaseId, {
-        name: input.name,
-        amountExclVat: input.amountExclVat,
-        vat: input.vat,
-        invoiceDate: input.invoiceDate,
-        description: input.description ?? undefined,
-        vatRemarks: input.vatRemarks ?? undefined,
-        vatSection: input.vatSection ?? undefined,
-      });
-
-      // Create local CostEntry for immediate display
-      const date = new Date(input.invoiceDate);
-      const quarter = quarterOf(date);
-
-      await ctx.db.costEntry.create({
-        data: {
-          notionPageId,
-          userId: ctx.userId,
-          name: input.name,
-          amountExclVat: toCents(input.amountExclVat),
-          vat: toCents(input.vat),
-          invoiceDate: date,
-          year: date.getFullYear(),
-          quarter,
-          description: input.description,
-          vatRemarks: input.vatRemarks,
-          vatSection: input.vatSection,
-        },
-      });
-
-      return { notionPageId };
     }),
 });

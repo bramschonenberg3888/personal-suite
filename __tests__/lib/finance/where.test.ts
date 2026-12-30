@@ -64,6 +64,19 @@ describe('buildCostWhere', () => {
     });
   });
 
+  it('selects costs with a missing field for needsAttention', () => {
+    expect(buildCostWhere('u1', { needsAttention: true })).toEqual({
+      userId: 'u1',
+      OR: [
+        { supplierId: null },
+        { invoiceDate: null },
+        { amountExclVat: null },
+        { vatSection: null },
+      ],
+    });
+    expect(buildCostWhere('u1', { needsAttention: false })).toEqual({ userId: 'u1' });
+  });
+
   it('keeps the base condition when no section filter is given', () => {
     expect(buildCostWhere('u1', undefined, { vatSection: { not: null } })).toEqual({
       userId: 'u1',

@@ -5,12 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useTRPC } from '@/trpc/client';
 import { useQuery } from '@tanstack/react-query';
-
-interface CostsSectionBreakdownProps {
-  startDate?: Date;
-  endDate?: Date;
-  vatSections?: string[];
-}
+import { vatSectionLabel } from '@/lib/finance/costs-shared';
+import type { CostFilters } from './types';
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat('nl-NL', {
@@ -33,23 +29,13 @@ const COLORS = [
   '#6366f1',
 ];
 
-export function CostsSectionBreakdown({
-  startDate,
-  endDate,
-  vatSections,
-}: CostsSectionBreakdownProps) {
+export function CostsSectionBreakdown({ filters }: { filters: CostFilters }) {
   const trpc = useTRPC();
 
-  const { data, isLoading } = useQuery(
-    trpc.costs.entries.bySection.queryOptions({
-      startDate,
-      endDate,
-      vatSections,
-    })
-  );
+  const { data, isLoading } = useQuery(trpc.costs.entries.bySection.queryOptions(filters));
 
   const chartData = (data ?? []).map((item, index) => ({
-    name: item.section,
+    name: vatSectionLabel(item.section),
     value: item.costs,
     vat: item.vat,
     color: COLORS[index % COLORS.length],
@@ -60,14 +46,14 @@ export function CostsSectionBreakdown({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Costs by VAT Section</CardTitle>
+        <CardTitle>Costs by VAT treatment</CardTitle>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <Skeleton className="h-60 w-full" />
         ) : chartData.length === 0 ? (
           <div className="text-muted-foreground flex h-60 items-center justify-center">
-            No section data available
+            No costs with a VAT treatment
           </div>
         ) : (
           <>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
+import { dateString } from '../inputs';
 import { Prisma, type PrismaClient } from '@/generated/prisma/client';
 import { deriveEntryFields } from '@/lib/finance/hours';
 import { MAX_ENTRY_MINUTES, minutesBetween } from '@/lib/finance/duration';
@@ -14,13 +15,6 @@ const name = z.string().trim().min(1).max(100);
 const money = z.number().min(0).max(MAX_MONEY);
 const simplicateId = z.string().trim().min(1).max(100);
 const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
-const dateString = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-  }, 'Not a valid date');
 
 const entryInput = z.object({
   clientId: z.string().min(1),

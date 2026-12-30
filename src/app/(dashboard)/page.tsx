@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/layout/page-header';
 const features = [
   {
     title: 'Finance',
-    description: 'Revenue, costs, invoices and VAT synced from Notion',
+    description: 'Revenue, invoices, costs and VAT',
     href: '/finance',
     icon: Wallet,
   },

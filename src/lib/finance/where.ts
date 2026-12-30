@@ -14,6 +14,7 @@ export interface CostFilterInput {
   endDate?: Date;
   vatSections?: string[];
   years?: number[];
+  needsAttention?: boolean;
 }
 
 function dateRange(startDate?: Date, endDate?: Date) {
@@ -52,6 +53,15 @@ export function buildCostWhere(
   if (range) where.invoiceDate = range;
   if (input?.vatSections?.length) where.vatSection = { in: input.vatSections };
   if (input?.years?.length) where.year = { in: input.years };
+  // Keep in step with missingCostFields in costs-shared.ts
+  if (input?.needsAttention) {
+    where.OR = [
+      { supplierId: null },
+      { invoiceDate: null },
+      { amountExclVat: null },
+      { vatSection: null },
+    ];
+  }
 
   return where;
 }

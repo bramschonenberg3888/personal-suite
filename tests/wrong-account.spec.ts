@@ -25,7 +25,7 @@ test.describe('Signed in with another account', () => {
   }
 
   test('tRPC calls are rejected with 401', async ({ request }) => {
-    const response = await request.get('/api/trpc/costs.connection.get');
+    const response = await request.get('/api/trpc/costs.entries.list');
 
     expect(response.status()).toBe(401);
   });

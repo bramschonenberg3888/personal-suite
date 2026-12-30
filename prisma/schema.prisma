@@ -30,6 +30,7 @@ model User {
   clients              Client[]
   services             Service[]
   invoices             Invoice[]
+  suppliers            Supplier[]
 }
 
 // ===== EXCALIDRAW =====
@@ -225,10 +226,13 @@ model Invoice {
 
 model CostEntry {
   id            String    @id @default(cuid())
-  notionPageId  String    @unique
+  notionPageId  String?   @unique // null for costs created in the app
   userId        String
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name          String
+  supplierId    String?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  name          String // copy of the supplier name
+  category      String? // see COST_CATEGORIES in costs-shared.ts
   vat           Decimal?  @db.Decimal(12, 2)
   amountExclVat Decimal?  @db.Decimal(12, 2)
   invoiceDate   DateTime?
@@ -236,12 +240,33 @@ model CostEntry {
   quarter       String?
   description   String?
   vatRemarks    String?
-  vatSection    String?
+  vatSection    String? // '5b' | '4a' | 'none', null = not decided yet
   syncedAt      DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
 
   @@index([userId])
   @@index([userId, year])
   @@index([invoiceDate])
+  @@index([supplierId])
+}
+
+// Who a cost was paid to. Aliases are other spellings (old names, names on invoices) that match it.
+model Supplier {
+  id                String      @id @default(cuid())
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  aliases           String[]    @default([])
+  defaultVatSection String?
+  defaultCategory   String?
+  active            Boolean     @default(true)
+  costs             CostEntry[]
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
 }
 
 model RevenueTarget {

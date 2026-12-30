@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { RefreshCw, Loader2, AlertCircle, Database, X, Check } from 'lucide-react';
+import { AlertTriangle, Check, Plus, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,13 +23,16 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { useTRPC } from '@/trpc/client';
-import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { needsAttention, vatSectionLabel } from '@/lib/finance/costs-shared';
+import { CostDialog } from './cost-form';
 import { CostsKpiCards } from './costs-kpi-cards';
 import { CostsChart } from './costs-chart';
 import { CostsSectionBreakdown } from './costs-section-breakdown';
 import { CostsEntriesList } from './costs-entries-list';
 import { InvoiceUploadDialog } from '@/components/invoice-upload/invoice-upload-dialog';
 import { usePersistedState } from '@/hooks/use-persisted-state';
+import type { CostFilters } from './types';
 import {
   startOfYear,
   endOfYear,
@@ -54,10 +57,13 @@ export function CostsDashboard() {
   const trpc = useTRPC();
 
   const [dateRange, setDateRange] = useState<DateRange>({});
+  // Not the old 'selectedSections' key: it can hold Notion labels that no cost has any more
   const [selectedSections, setSelectedSections] = usePersistedState<string[]>(
-    'finance.costs.selectedSections',
+    'finance.costs.vatSections',
     []
   );
+  const [onlyAttention, setOnlyAttention] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [selectedYear, setSelectedYear] = usePersistedState('finance.costs.selectedYear', 'all');
   const [selectedQuarter, setSelectedQuarter] = usePersistedState(
@@ -67,23 +73,11 @@ export function CostsDashboard() {
   const [selectedMonth, setSelectedMonth] = usePersistedState('finance.costs.selectedMonth', 'all');
   const [selectedWeek, setSelectedWeek] = usePersistedState('finance.costs.selectedWeek', 'all');
 
-  const queryClient = useQueryClient();
-  const { data: connection, isLoading: connectionLoading } = useQuery(
-    trpc.costs.connection.get.queryOptions()
-  );
+  const { data: filterOptions } = useQuery(trpc.costs.entries.filterOptions.queryOptions());
 
-  const { data: filterOptions } = useQuery(
-    trpc.costs.entries.filterOptions.queryOptions(undefined, {
-      enabled: !!connection?.costsDatabaseId,
-    })
-  );
-
-  // Fetch all entries to derive date filter options
-  const { data: allEntries } = useQuery(
-    trpc.costs.entries.list.queryOptions(undefined, {
-      enabled: !!connection?.costsDatabaseId,
-    })
-  );
+  // Fetch all entries to derive date filter options and the number that needs attention
+  const { data: allEntries, error: loadError } = useQuery(trpc.costs.entries.list.queryOptions());
+  const attentionCount = allEntries?.filter(needsAttention).length ?? 0;
 
   // Derive available years, quarters, months, weeks from entries
   const periodFilters = useMemo(() => {
@@ -165,35 +159,16 @@ export function CostsDashboard() {
     return { from, to };
   }, [dateRange, selectedYear, selectedQuarter, selectedMonth, selectedWeek]);
 
-  const { data: kpiData, isLoading: kpisLoading } = useQuery(
-    trpc.costs.entries.kpis.queryOptions(
-      {
-        startDate: effectiveDateRange.from,
-        endDate: effectiveDateRange.to,
-        vatSections: selectedSections.length > 0 ? selectedSections : undefined,
-      },
-      { enabled: !!connection?.costsDatabaseId }
-    )
-  );
-
-  const syncMutation = useMutation(
-    trpc.costs.sync.mutationOptions({
-      onSuccess: () => {
-        queryClient.invalidateQueries(trpc.costs.entries.pathFilter());
-        queryClient.invalidateQueries(trpc.costs.connection.pathFilter());
-      },
-    })
-  );
-
-  const handleSync = () => {
-    syncMutation.mutate(undefined, {
-      onError: (error) => {
-        if (error.data?.code === 'CONFLICT' && window.confirm(`${error.message}\n\nSync anyway?`)) {
-          syncMutation.mutate({ force: true });
-        }
-      },
-    });
+  const filters: CostFilters = {
+    startDate: effectiveDateRange.from,
+    endDate: effectiveDateRange.to,
+    vatSections: selectedSections.length > 0 ? selectedSections : undefined,
+    needsAttention: onlyAttention || undefined,
   };
+
+  const { data: kpiData, isLoading: kpisLoading } = useQuery(
+    trpc.costs.entries.kpis.queryOptions(filters)
+  );
 
   const clearFilters = () => {
     setDateRange({});
@@ -202,6 +177,13 @@ export function CostsDashboard() {
     setSelectedQuarter('all');
     setSelectedMonth('all');
     setSelectedWeek('all');
+    setOnlyAttention(false);
+  };
+
+  // Drops the other filters, so the list shows every cost the count is about (also ones without a date)
+  const toggleAttention = () => {
+    clearFilters();
+    setOnlyAttention(!onlyAttention);
   };
 
   const hasFilters =
@@ -211,7 +193,8 @@ export function CostsDashboard() {
     selectedYear !== 'all' ||
     selectedQuarter !== 'all' ||
     selectedMonth !== 'all' ||
-    selectedWeek !== 'all';
+    selectedWeek !== 'all' ||
+    onlyAttention;
 
   const monthNames = [
     'January',
@@ -234,65 +217,23 @@ export function CostsDashboard() {
     );
   };
 
-  // No connection configured
-  if (!connectionLoading && !connection?.costsDatabaseId) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="bg-muted rounded-full p-4">
-          <Database className="text-muted-foreground h-8 w-8" />
-        </div>
-        <h2 className="mt-4 text-xl font-semibold">Connect Your Notion Costs Database</h2>
-        <p className="text-muted-foreground mt-2 max-w-sm text-center">
-          To get started, connect your Notion costs database in the Settings tab.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Costs Overview</h2>
-          {connection?.costsLastSyncAt && (
-            <p className="text-muted-foreground mt-1 text-sm">
-              Last synced:{' '}
-              {new Intl.DateTimeFormat('nl-NL', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              }).format(new Date(connection.costsLastSyncAt))}
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <InvoiceUploadDialog
-            onSuccess={() => queryClient.invalidateQueries(trpc.costs.entries.pathFilter())}
-          />
-          <Button onClick={handleSync} disabled={syncMutation.isPending}>
-            {syncMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Syncing...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="mr-2 h-4 w-4" />
-                Sync Now
-              </>
-            )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Costs Overview</h2>
+        <div className="flex flex-wrap gap-2">
+          <InvoiceUploadDialog />
+          <Button onClick={() => setAdding(true)} className="h-11 md:h-9">
+            <Plus /> Add cost
           </Button>
         </div>
       </div>
 
-      {/* Sync error */}
-      {syncMutation.error && (
-        <Card className="border-destructive/30 bg-destructive/10">
-          <CardContent className="flex items-center gap-2 py-3">
-            <AlertCircle className="h-5 w-5 text-destructive" />
-            <span className="text-destructive">{syncMutation.error.message}</span>
-          </CardContent>
-        </Card>
+      {loadError && (
+        <p role="alert" className="text-destructive text-sm">
+          Could not load your costs: {loadError.message}
+        </p>
       )}
 
       {/* Filters */}
@@ -369,22 +310,22 @@ export function CostsDashboard() {
 
             {filterOptions && filterOptions.vatSections.length > 0 && (
               <div>
-                <label className="mb-1 block text-sm font-medium">VAT Section</label>
+                <label className="mb-1 block text-sm font-medium">VAT treatment</label>
                 <Popover open={sectionsOpen} onOpenChange={setSectionsOpen}>
                   <PopoverTrigger asChild>
                     <Button variant="outline" className="w-48 justify-start">
                       {selectedSections.length > 0 ? (
                         <span className="truncate">{selectedSections.length} selected</span>
                       ) : (
-                        <span className="text-muted-foreground">All sections</span>
+                        <span className="text-muted-foreground">All treatments</span>
                       )}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-48 p-0" align="start">
                     <Command>
-                      <CommandInput placeholder="Search sections..." />
+                      <CommandInput placeholder="Search..." />
                       <CommandList>
-                        <CommandEmpty>No sections found.</CommandEmpty>
+                        <CommandEmpty>Nothing found.</CommandEmpty>
                         <CommandGroup>
                           {filterOptions.vatSections.map((section) => (
                             <CommandItem key={section} onSelect={() => toggleSection(section)}>
@@ -396,7 +337,7 @@ export function CostsDashboard() {
                                     <Check className="h-3 w-3" />
                                   )}
                                 </div>
-                                <span className="truncate">{section}</span>
+                                <span className="truncate">{vatSectionLabel(section)}</span>
                               </div>
                             </CommandItem>
                           ))}
@@ -436,6 +377,16 @@ export function CostsDashboard() {
                 }
               />
             </div>
+            {(attentionCount > 0 || onlyAttention) && (
+              <Button
+                variant={onlyAttention ? 'default' : 'outline'}
+                aria-pressed={onlyAttention}
+                onClick={toggleAttention}
+                className="self-end"
+              >
+                <AlertTriangle /> Needs attention ({attentionCount})
+              </Button>
+            )}
           </div>
           {hasFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
@@ -451,7 +402,7 @@ export function CostsDashboard() {
         <div className="flex flex-wrap gap-2">
           {selectedSections.map((section) => (
             <Badge key={section} variant="secondary" className="gap-1">
-              {section}
+              {vatSectionLabel(section)}
               <X className="h-3 w-3 cursor-pointer" onClick={() => toggleSection(section)} />
             </Badge>
           ))}
@@ -462,25 +413,15 @@ export function CostsDashboard() {
       <CostsKpiCards data={kpiData} isLoading={kpisLoading} />
 
       {/* Charts */}
-      <CostsChart
-        startDate={effectiveDateRange.from}
-        endDate={effectiveDateRange.to}
-        vatSections={selectedSections.length > 0 ? selectedSections : undefined}
-      />
+      <CostsChart filters={filters} />
 
       {/* Section Breakdown */}
-      <CostsSectionBreakdown
-        startDate={effectiveDateRange.from}
-        endDate={effectiveDateRange.to}
-        vatSections={selectedSections.length > 0 ? selectedSections : undefined}
-      />
+      <CostsSectionBreakdown filters={filters} />
 
       {/* Entries List */}
-      <CostsEntriesList
-        startDate={effectiveDateRange.from}
-        endDate={effectiveDateRange.to}
-        vatSections={selectedSections.length > 0 ? selectedSections : undefined}
-      />
+      <CostsEntriesList key={onlyAttention ? 'attention' : 'all'} filters={filters} />
+
+      {adding && <CostDialog cost={null} onClose={() => setAdding(false)} />}
     </div>
   );
 }

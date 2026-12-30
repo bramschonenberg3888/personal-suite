@@ -8,7 +8,7 @@ import { CostsDashboard } from '@/components/costs/costs-dashboard';
 import { InvoicesDashboard } from '@/components/invoices/invoices-dashboard';
 import { TargetTracking } from '@/components/revenue/target-tracking';
 import { SimplicateSettings } from '@/components/simplicate/simplicate-settings';
-import { NotionCostsSettings } from '@/components/costs/costs-settings-dialog';
+import { SuppliersSettings } from '@/components/costs/suppliers-settings';
 import { TimeEntriesList } from '@/components/revenue/time-entries-list';
 import { BtwDashboard } from '@/components/finance/btw-dashboard';
 import { DollarSign, Receipt, Settings, FileText } from 'lucide-react';
@@ -89,7 +89,7 @@ export function FinanceContent() {
 
           <TabsContent value="settings">
             <div className="space-y-6">
-              <NotionCostsSettings />
+              <SuppliersSettings />
               <SimplicateSettings />
             </div>
           </TabsContent>

@@ -3,7 +3,7 @@
 A single-user personal dashboard. It runs on your own machine and is being moved to Vercel + Neon (see [Deploy to Vercel](#deploy-to-vercel)):
 
 - **Hours** – register hours and kilometres per client and service, from a phone or desktop.
-- **Finance** – freelance revenue from those hours, invoices made from hour entries, KPIs and targets, the quarterly VAT (BTW) overview, costs synced from Notion, cost invoice upload with Claude extraction, and pushing hours to Simplicate.
+- **Finance** – freelance revenue from those hours, invoices made from hour entries, KPIs and targets, the quarterly VAT (BTW) overview, costs and suppliers, cost invoice upload with Claude extraction, and pushing hours to Simplicate.
 - **Drawings** – an Excalidraw canvas with folders and libraries.
 
 Every page and API call requires a Google sign-in with the one account in `AUTH_ALLOWED_EMAIL`; any other Google account is refused. Locally the app binds to `127.0.0.1` only, so it is reachable from this computer and not from the network.
@@ -37,7 +37,7 @@ bun dev              # http://127.0.0.1:3000
 | `DATABASE_URL`        | yes      | e.g. `postgresql://postgres:postgres@localhost:5433/personal_suite`                      |
 | `DIRECT_DATABASE_URL` | no       | Direct (non-pooled) URL used only by `bun db:migrate`; defaults to `DATABASE_URL`        |
 | `POSTGRES_PASSWORD`   | yes      | Password for the Postgres container; must match the one in `DATABASE_URL`                |
-| `NOTION_API_KEY`      | no       | Notion integration token for the cost sync                                               |
+| `NOTION_API_KEY`      | no       | No longer used; can be removed                                                           |
 | `ANTHROPIC_API_KEY`   | no       | Invoice extraction                                                                       |
 | `BETTER_AUTH_SECRET`  | prod     | Signs and encrypts the session cookie; 32+ random characters (`openssl rand -base64 32`) |
 | `BETTER_AUTH_URL`     | prod     | The app's URL, e.g. `http://localhost:3088`; must match the Google redirect URI          |
@@ -57,7 +57,7 @@ The Postgres container only listens on `127.0.0.1:5433`, and `docker compose` re
 
 Sessions live only in a signed, encrypted cookie (7 days); nothing is stored in the database. Google needs the exact redirect URI, so sign-in only works on port 3088: `start.sh` warns when that port is taken.
 
-Notion database IDs and Simplicate credentials are stored in the database (set them in the app), not in env.
+Simplicate credentials are stored in the database (set them in the app), not in env.
 
 ## Deploy to Vercel
 
@@ -72,7 +72,7 @@ The app can run on Vercel (Hobby plan, production only) against a hosted Postgre
 | `BETTER_AUTH_SECRET`                                           | A new secret for production (`openssl rand -base64 32`), not the local one        |
 | `BETTER_AUTH_URL`                                              | `https://<your-domain>`, exactly the address you sign in on                       |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` / `AUTH_ALLOWED_EMAIL` | Same as local                                                                     |
-| `NOTION_API_KEY`, `ANTHROPIC_API_KEY`                          | Same as local                                                                     |
+| `ANTHROPIC_API_KEY`                                            | Same as local                                                                     |
 
 Use `sslmode=verify-full` in both URLs: the `pg` driver already treats `require` as `verify-full`, but warns about it on every start. A build fails if an auth variable is missing. Google needs `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI (and `https://<your-domain>` as JavaScript origin). Because redirect URIs are fixed, preview deployments can't sign in: turn them off (Settings → Git) and deploy from `main` only.
 
@@ -86,7 +86,7 @@ DIRECT_DATABASE_URL="<neon direct url>" bun db:migrate:status
 **Limits to know about** (re-check against the [Vercel limits page](https://vercel.com/docs/limits) when upgrading):
 
 - Request bodies are capped at 4.5 MB, so invoice uploads are limited to **3 MB** per file. A single Drawing save over 4.5 MB would fail too.
-- The tRPC route sets `maxDuration = 60` seconds (Claude invoice parsing, Notion and Simplicate syncs). A sync that needs longer needs a higher plan or batching.
+- The tRPC route sets `maxDuration = 60` seconds (Claude invoice parsing and the Simplicate sync). A sync that needs longer needs a higher plan or batching.
 - The database pool is capped at 5 connections per function instance.
 - The Hobby plan is for non-commercial use.
 
@@ -127,7 +127,7 @@ bun run lint           # ESLint
 bun run type-check     # TypeScript
 bun run format:check   # Prettier
 bun run test:run       # unit tests (Vitest)
-bun run test:e2e       # E2E tests (Playwright; builds and starts on port 3088)
+bun run test:e2e       # E2E tests (Playwright; builds and starts on port 3088, or E2E_PORT if set)
 
 bun db:generate        # regenerate the Prisma client (src/generated/prisma)
 bun db:migration:new <name>  # write the SQL for a schema change, without applying it
@@ -149,7 +149,7 @@ src/
 ├── lib/auth.ts            # auth config + the allowed-account check
 ├── proxy.ts               # redirects signed-out requests to /login
 ├── components/[feature]/  # feature components; components/ui = shadcn
-├── lib/api/               # external clients: Notion, Simplicate, Claude
+├── lib/api/               # external clients: Simplicate, Claude
 ├── lib/db.ts              # Prisma client
 ├── trpc/routers/          # one router per feature, registered in _app.ts
 └── env.ts                 # environment validation

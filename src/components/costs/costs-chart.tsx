@@ -21,12 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useTRPC } from '@/trpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { usePersistedState } from '@/hooks/use-persisted-state';
-
-interface CostsChartProps {
-  startDate?: Date;
-  endDate?: Date;
-  vatSections?: string[];
-}
+import type { CostFilters } from './types';
 
 type ChartType = 'area' | 'bar';
 type GroupBy = 'month' | 'quarter' | 'year';
@@ -59,7 +54,7 @@ function formatPeriodLabel(period: string): string {
   return period;
 }
 
-export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps) {
+export function CostsChart({ filters }: { filters: CostFilters }) {
   const trpc = useTRPC();
 
   const [chartType, setChartType] = usePersistedState<ChartType>(
@@ -72,9 +67,7 @@ export function CostsChart({ startDate, endDate, vatSections }: CostsChartProps)
   const { data, isLoading } = useQuery(
     trpc.costs.entries.byPeriod.queryOptions({
       groupBy,
-      startDate,
-      endDate,
-      vatSections,
+      ...filters,
     })
   );
 

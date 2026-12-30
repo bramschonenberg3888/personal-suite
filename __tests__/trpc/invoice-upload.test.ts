@@ -30,4 +30,8 @@ describe('invoiceUpload.parse input', () => {
       caller.parse({ base64: tooBig, fileName: 'x.pdf', mimeType: 'application/pdf' })
     ).rejects.toThrow('File too large (max 3MB)');
   });
+
+  it('only reads the invoice; saving goes through costs.entries.create', () => {
+    expect(Object.keys(invoiceUploadRouter._def.procedures)).toEqual(['parse']);
+  });
 });
