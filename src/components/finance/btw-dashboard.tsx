@@ -60,10 +60,10 @@ export function BtwDashboard() {
   const year = parseInt(selectedYear);
 
   const quarterData = useMemo(() => {
-    const revenueByQ = new Map<string, number>();
+    const revenueByQ = new Map<string, { revenue: number; vat: number }>();
     revenueData?.data
       .filter((d) => d.year === year)
-      .forEach((d) => revenueByQ.set(d.quarter, d.revenue));
+      .forEach((d) => revenueByQ.set(d.quarter, { revenue: d.revenue, vat: d.vat }));
 
     const costsByQ = new Map<
       string,
@@ -80,11 +80,12 @@ export function BtwDashboard() {
       );
 
     return QUARTERS.map((q) => {
-      const revenueExclVat = revenueByQ.get(q) ?? 0;
+      const revenueExclVat = revenueByQ.get(q)?.revenue ?? 0;
       const c = costsByQ.get(q);
       const section4aVat = c?.section4aVat ?? 0;
       const { btw1a, revenueInclVat, voorbelasting5b, teBetalen } = btwQuarterSummary({
         revenueExclVat,
+        outputVat: revenueByQ.get(q)?.vat ?? 0,
         regularVat: c?.regularVat ?? 0,
         section4aVat,
       });

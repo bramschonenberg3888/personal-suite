@@ -9,7 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { MONTH_NAMES } from './invoice-format';
+import { INVOICE_STATUS_LABELS, MONTH_NAMES, NOT_INVOICED_LABEL } from './invoice-format';
+import { NOT_INVOICED } from './invoice-calculations';
 
 interface InvoiceFiltersProps {
   selectedYear: string;
@@ -120,7 +121,7 @@ export function InvoiceFilters({
             </Select>
           </div>
 
-          {filterOptions && filterOptions.statuses.length > 0 && (
+          {filterOptions && (
             <div>
               <label className="mb-1 block text-sm font-medium">Status</label>
               <Select value={selectedStatus} onValueChange={setSelectedStatus}>
@@ -131,9 +132,10 @@ export function InvoiceFilters({
                   <SelectItem value="all">All</SelectItem>
                   {filterOptions.statuses.map((status) => (
                     <SelectItem key={status} value={status}>
-                      {status}
+                      {INVOICE_STATUS_LABELS[status] ?? status}
                     </SelectItem>
                   ))}
+                  <SelectItem value={NOT_INVOICED}>{NOT_INVOICED_LABEL}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

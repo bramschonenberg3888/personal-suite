@@ -1,164 +1,14 @@
 import { z } from 'zod';
-import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
-import { validateNotionConnection, fetchAllTimeEntries } from '@/lib/api/notion';
 import { Prisma } from '@/generated/prisma/client';
-import { planSync, SyncGuardError } from '@/lib/finance/sync';
 import { buildRevenueWhere } from '@/lib/finance/where';
-import { quarterOf } from '@/lib/finance/vat';
+import { amsterdamQuarter, amsterdamYear } from '@/lib/finance/invoice';
 import { moneyToNumbers, sumDecimal, toCents, toDecimal, toNumber } from '@/lib/finance/money';
 
 const REVENUE_MONEY_FIELDS = ['rate', 'revenue', 'taxReservation', 'netIncome'] as const;
 const TARGET_MONEY_FIELDS = ['targetValue'] as const;
 
-function runSyncPlan<T extends { id: string }>(
-  localIds: string[],
-  entries: T[],
-  force: boolean | undefined
-) {
-  try {
-    return planSync(localIds, entries, { force });
-  } catch (error) {
-    if (error instanceof SyncGuardError) {
-      throw new TRPCError({ code: 'CONFLICT', message: error.message });
-    }
-    throw error;
-  }
-}
-
 export const revenueRouter = createTRPCRouter({
-  // Connection management
-  connection: createTRPCRouter({
-    get: protectedProcedure.query(async ({ ctx }) => {
-      return ctx.db.notionConnection.findUnique({
-        where: { userId: ctx.userId },
-      });
-    }),
-
-    save: protectedProcedure
-      .input(z.object({ databaseId: z.string().min(1) }))
-      .mutation(async ({ ctx, input }) => {
-        return ctx.db.notionConnection.upsert({
-          where: { userId: ctx.userId },
-          create: {
-            userId: ctx.userId,
-            revenueDatabaseId: input.databaseId,
-          },
-          update: {
-            revenueDatabaseId: input.databaseId,
-          },
-        });
-      }),
-
-    validate: protectedProcedure
-      .input(z.object({ databaseId: z.string().min(1) }))
-      .query(async ({ input }) => {
-        return validateNotionConnection(input.databaseId);
-      }),
-  }),
-
-  // Sync from Notion
-  sync: protectedProcedure
-    .input(z.object({ force: z.boolean().optional() }).optional())
-    .mutation(async ({ ctx, input }) => {
-      const connection = await ctx.db.notionConnection.findUnique({
-        where: { userId: ctx.userId },
-      });
-
-      if (!connection?.revenueDatabaseId) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'No Notion connection configured. Please set up your database ID first.',
-        });
-      }
-
-      const entries = await fetchAllTimeEntries(connection.revenueDatabaseId);
-      const local = await ctx.db.revenueEntry.findMany({
-        where: { userId: ctx.userId },
-        select: { notionPageId: true },
-      });
-      const plan = runSyncPlan(
-        local.map((e) => e.notionPageId),
-        entries,
-        input?.force
-      );
-
-      await ctx.db.$transaction(
-        async (tx) => {
-          await tx.revenueEntry.deleteMany({
-            where: { userId: ctx.userId, notionPageId: { in: plan.toDelete } },
-          });
-
-          for (const entry of plan.toUpsert) {
-            await tx.revenueEntry.upsert({
-              where: { notionPageId: entry.id },
-              create: {
-                notionPageId: entry.id,
-                userId: ctx.userId,
-                description: entry.description,
-                kilometers: entry.kilometers,
-                minutes: entry.minutes,
-                hours: entry.hours,
-                billable: entry.billable,
-                startTime: entry.startTime,
-                endTime: entry.endTime,
-                breakMinutes: entry.breakMinutes,
-                client: entry.client,
-                type: entry.type,
-                rate: toCents(entry.rate),
-                revenue: toCents(entry.revenue),
-                taxReservation: toCents(entry.taxReservation),
-                netIncome: toCents(entry.netIncome),
-                year: entry.year,
-                quarter: entry.quarter,
-                month: entry.month,
-                monthNumber: entry.monthNumber,
-                week: entry.week,
-                invoiceNumber: entry.invoiceNumber,
-                invoiceDate: entry.invoiceDate,
-                invoiceStatus: entry.invoiceStatus,
-                clientType: entry.clientType,
-              },
-              update: {
-                description: entry.description,
-                kilometers: entry.kilometers,
-                minutes: entry.minutes,
-                hours: entry.hours,
-                billable: entry.billable,
-                startTime: entry.startTime,
-                endTime: entry.endTime,
-                breakMinutes: entry.breakMinutes,
-                client: entry.client,
-                type: entry.type,
-                rate: toCents(entry.rate),
-                revenue: toCents(entry.revenue),
-                taxReservation: toCents(entry.taxReservation),
-                netIncome: toCents(entry.netIncome),
-                year: entry.year,
-                quarter: entry.quarter,
-                month: entry.month,
-                monthNumber: entry.monthNumber,
-                week: entry.week,
-                invoiceNumber: entry.invoiceNumber,
-                invoiceDate: entry.invoiceDate,
-                invoiceStatus: entry.invoiceStatus,
-                clientType: entry.clientType,
-                syncedAt: new Date(),
-              },
-            });
-          }
-
-          await tx.notionConnection.update({
-            where: { userId: ctx.userId },
-            data: { revenueLastSyncAt: new Date() },
-          });
-        },
-        { timeout: 60_000 }
-      );
-
-      return { synced: entries.length, deleted: plan.toDelete.length };
-    }),
-
   // Entry queries
   entries: createTRPCRouter({
     list: protectedProcedure
@@ -372,82 +222,13 @@ export const revenueRouter = createTRPCRouter({
       return { clients: clients.sort(), types: types.sort() };
     }),
 
-    byInvoice: protectedProcedure
-      .input(
-        z
-          .object({
-            startDate: z.date().optional(),
-            endDate: z.date().optional(),
-            statuses: z.array(z.string()).optional(),
-            clientTypes: z.array(z.string()).optional(),
-          })
-          .optional()
-      )
-      .query(async ({ ctx, input }) => {
-        const where = buildRevenueWhere(ctx.userId, input, {
-          dateField: 'invoiceDate',
-          base: { invoiceNumber: { not: null } },
-        });
-
-        const entries = await ctx.db.revenueEntry.findMany({ where });
-
-        // Group entries by invoice number
-        const grouped = new Map<
-          string,
-          {
-            revenue: Prisma.Decimal;
-            taxReservation: Prisma.Decimal;
-            clientType: string | null;
-            invoiceStatus: string | null;
-            invoiceDate: Date | null;
-            entryCount: number;
-          }
-        >();
-
-        for (const entry of entries) {
-          const invoiceNumber = entry.invoiceNumber!;
-          const current = grouped.get(invoiceNumber) ?? {
-            revenue: toDecimal(0),
-            taxReservation: toDecimal(0),
-            clientType: entry.clientType,
-            invoiceStatus: entry.invoiceStatus,
-            invoiceDate: entry.invoiceDate,
-            entryCount: 0,
-          };
-          current.revenue = current.revenue.plus(toDecimal(entry.revenue));
-          current.taxReservation = current.taxReservation.plus(toDecimal(entry.taxReservation));
-          current.entryCount += 1;
-          grouped.set(invoiceNumber, current);
-        }
-
-        return Array.from(grouped.entries())
-          .map(([invoiceNumber, data]) => ({
-            invoiceNumber,
-            ...data,
-            revenue: toNumber(data.revenue),
-            taxReservation: toNumber(data.taxReservation),
-          }))
-          .sort((a, b) => {
-            // Sort by invoice date descending (newest first)
-            if (a.invoiceDate && b.invoiceDate) {
-              return b.invoiceDate.getTime() - a.invoiceDate.getTime();
-            }
-            if (a.invoiceDate) return -1;
-            if (b.invoiceDate) return 1;
-            return 0;
-          });
-      }),
-
+    // Billable work that is not on any invoice yet, per work year
     uninvoiced: protectedProcedure.query(async ({ ctx }) => {
       const entries = await ctx.db.revenueEntry.findMany({
-        where: {
-          userId: ctx.userId,
-          invoiceNumber: null,
-          revenue: { not: null },
-        },
+        where: { userId: ctx.userId, invoiceId: null, billable: true, revenue: { gt: 0 } },
+        select: { year: true, revenue: true, taxReservation: true },
       });
 
-      // Group by year (from work date, not invoice date)
       const grouped = new Map<
         number,
         { revenue: Prisma.Decimal; taxReservation: Prisma.Decimal; entryCount: number }
@@ -476,48 +257,38 @@ export const revenueRouter = createTRPCRouter({
         .sort((a, b) => b.year - a.year);
     }),
 
-    invoiceFilterOptions: protectedProcedure.query(async ({ ctx }) => {
-      const entries = await ctx.db.revenueEntry.findMany({
-        where: { userId: ctx.userId, invoiceNumber: { not: null } },
-        select: { invoiceStatus: true, clientType: true },
-      });
-
-      const statuses = [
-        ...new Set(entries.map((e) => e.invoiceStatus).filter(Boolean)),
-      ] as string[];
-      const clientTypes = [
-        ...new Set(entries.map((e) => e.clientType).filter(Boolean)),
-      ] as string[];
-
-      return { statuses: statuses.sort(), clientTypes: clientTypes.sort() };
-    }),
-
+    // Sent and paid invoices per quarter of the invoice date; draft and void invoices are not declared
     btwByQuarter: protectedProcedure.query(async ({ ctx }) => {
-      const entries = await ctx.db.revenueEntry.findMany({
-        where: {
-          userId: ctx.userId,
-          invoiceDate: { not: null },
-          revenue: { gt: 0 },
-        },
-        select: { invoiceDate: true, revenue: true },
-        orderBy: { invoiceDate: 'asc' },
+      const invoices = await ctx.db.invoice.findMany({
+        where: { userId: ctx.userId, status: { in: ['sent', 'paid'] }, issueDate: { not: null } },
+        select: { issueDate: true, amountExclVat: true, vatAmount: true },
+        orderBy: { issueDate: 'asc' },
       });
 
-      const grouped = new Map<string, { year: number; quarter: string; revenue: Prisma.Decimal }>();
+      const grouped = new Map<
+        string,
+        { year: number; quarter: string; revenue: Prisma.Decimal; vat: Prisma.Decimal }
+      >();
 
-      for (const entry of entries) {
-        const date = new Date(entry.invoiceDate!);
-        const year = date.getFullYear();
-        const quarter = quarterOf(date);
+      for (const invoice of invoices) {
+        const date = invoice.issueDate!;
+        const year = amsterdamYear(date);
+        const quarter = `Q${amsterdamQuarter(date)}`;
         const key = `${year} ${quarter}`;
 
-        const current = grouped.get(key) ?? { year, quarter, revenue: toDecimal(0) };
-        current.revenue = current.revenue.plus(toDecimal(entry.revenue));
+        const current = grouped.get(key) ?? {
+          year,
+          quarter,
+          revenue: toDecimal(0),
+          vat: toDecimal(0),
+        };
+        current.revenue = current.revenue.plus(toDecimal(invoice.amountExclVat));
+        current.vat = current.vat.plus(toDecimal(invoice.vatAmount));
         grouped.set(key, current);
       }
 
       const data = Array.from(grouped.values())
-        .map((d) => ({ ...d, revenue: toNumber(d.revenue) }))
+        .map((d) => ({ ...d, revenue: toNumber(d.revenue), vat: toNumber(d.vat) }))
         .sort((a, b) => (a.year !== b.year ? a.year - b.year : a.quarter.localeCompare(b.quarter)));
 
       const years = [...new Set(data.map((d) => d.year))].sort((a, b) => b - a);

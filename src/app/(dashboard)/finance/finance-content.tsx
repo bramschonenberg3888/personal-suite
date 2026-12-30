@@ -8,7 +8,6 @@ import { CostsDashboard } from '@/components/costs/costs-dashboard';
 import { InvoicesDashboard } from '@/components/invoices/invoices-dashboard';
 import { TargetTracking } from '@/components/revenue/target-tracking';
 import { SimplicateSettings } from '@/components/simplicate/simplicate-settings';
-import { NotionRevenueSettings } from '@/components/revenue/notion-settings-dialog';
 import { NotionCostsSettings } from '@/components/costs/costs-settings-dialog';
 import { TimeEntriesList } from '@/components/revenue/time-entries-list';
 import { BtwDashboard } from '@/components/finance/btw-dashboard';
@@ -28,7 +27,7 @@ export function FinanceContent() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Finance" description="Track your revenue and costs from Notion" />
+      <PageHeader title="Finance" description="Revenue, invoices and costs" />
 
       {!mounted ? (
         <div className="bg-muted h-10 w-full animate-pulse rounded-lg" />
@@ -90,7 +89,6 @@ export function FinanceContent() {
 
           <TabsContent value="settings">
             <div className="space-y-6">
-              <NotionRevenueSettings />
               <NotionCostsSettings />
               <SimplicateSettings />
             </div>

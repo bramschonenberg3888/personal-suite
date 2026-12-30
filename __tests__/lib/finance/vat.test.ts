@@ -31,7 +31,12 @@ describe('section4aVat', () => {
 
 describe('btwQuarterSummary', () => {
   it('owes 1a minus regular input VAT; 4a cancels out', () => {
-    const q = btwQuarterSummary({ revenueExclVat: 10000, regularVat: 150, section4aVat: 42 });
+    const q = btwQuarterSummary({
+      revenueExclVat: 10000,
+      outputVat: 2100,
+      regularVat: 150,
+      section4aVat: 42,
+    });
     expect(q.btw1a).toBeCloseTo(2100, 10);
     expect(q.revenueInclVat).toBeCloseTo(12100, 10);
     expect(q.voorbelasting5b).toBeCloseTo(192, 10);
@@ -40,7 +45,19 @@ describe('btwQuarterSummary', () => {
 
   it('can be negative when input VAT exceeds output VAT', () => {
     expect(
-      btwQuarterSummary({ revenueExclVat: 0, regularVat: 50, section4aVat: 0 }).teBetalen
+      btwQuarterSummary({ revenueExclVat: 0, outputVat: 0, regularVat: 50, section4aVat: 0 })
+        .teBetalen
     ).toBe(-50);
+  });
+
+  it('uses the VAT of the invoices, so a 0% invoice adds none', () => {
+    const q = btwQuarterSummary({
+      revenueExclVat: 3000,
+      outputVat: 630,
+      regularVat: 0,
+      section4aVat: 0,
+    });
+    expect(q.revenueInclVat).toBe(3630);
+    expect(q.teBetalen).toBe(630);
   });
 });

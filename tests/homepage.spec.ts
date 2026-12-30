@@ -17,9 +17,9 @@ test.describe('Homepage', () => {
     await expect(main.getByRole('link', { name: /Drawings/ })).toHaveAttribute('href', '/drawings');
   });
 
-  test('sidebar links to Home, Finance and Drawings', async ({ page }) => {
+  test('sidebar links to Home, Hours, Finance and Drawings', async ({ page }) => {
     const nav = page.getByRole('navigation');
-    await expect(nav.getByRole('link')).toHaveText(['Home', 'Finance', 'Drawings']);
+    await expect(nav.getByRole('link')).toHaveText(['Home', 'Hours', 'Finance', 'Drawings']);
   });
 
   test('navigates to Finance and Drawings', async ({ page }) => {

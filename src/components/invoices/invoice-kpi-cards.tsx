@@ -53,6 +53,11 @@ export function InvoiceKpiCards({ loading, metrics }: InvoiceKpiCardsProps) {
           <div>
             <p className="text-muted-foreground text-xs">Outstanding</p>
             <p className="text-xl font-semibold">{formatCurrencyShort(metrics.outstandingTotal)}</p>
+            {metrics.overdueCount > 0 && (
+              <p className="text-destructive text-xs">
+                {metrics.overdueCount} overdue ({formatCurrencyShort(metrics.overdueTotal)})
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -63,8 +68,13 @@ export function InvoiceKpiCards({ loading, metrics }: InvoiceKpiCardsProps) {
             <FileText className="h-5 w-5 text-destructive" />
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Niet gefactureerd</p>
+            <p className="text-muted-foreground text-xs">Not invoiced</p>
             <p className="text-xl font-semibold">{formatCurrencyShort(metrics.uninvoicedTotal)}</p>
+            {metrics.draftTotal > 0 && (
+              <p className="text-muted-foreground text-xs">
+                + {formatCurrencyShort(metrics.draftTotal)} in drafts
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -90,7 +100,7 @@ export function InvoiceKpiCards({ loading, metrics }: InvoiceKpiCardsProps) {
             <Calculator className="h-5 w-5 text-info" />
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Total VAT (21%)</p>
+            <p className="text-muted-foreground text-xs">VAT on invoices</p>
             <p className="text-xl font-semibold">{formatCurrencyShort(metrics.totalVat)}</p>
           </div>
         </CardContent>
@@ -102,7 +112,7 @@ export function InvoiceKpiCards({ loading, metrics }: InvoiceKpiCardsProps) {
             <Users className="h-5 w-5 text-accent-foreground" />
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Income Tax</p>
+            <p className="text-muted-foreground text-xs">Income tax reserve</p>
             <p className="text-xl font-semibold">{formatCurrencyShort(metrics.totalIncomeTax)}</p>
           </div>
         </CardContent>

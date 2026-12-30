@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { TrendingUp, Calculator, Users } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -10,8 +11,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { VAT_RATE } from '@/lib/finance/vat';
-import { STATUS_COLORS, formatCurrency, formatCurrencyShort, formatDate } from './invoice-format';
-import type { Invoice, UninvoicedEntry } from './invoice-calculations';
+import {
+  NOT_INVOICED_LABEL,
+  formatCurrency,
+  formatCurrencyShort,
+  formatDate,
+} from './invoice-format';
+import { InvoiceStatusBadge } from './invoice-status-badge';
+import { NOT_INVOICED, type Invoice, type UninvoicedEntry } from './invoice-calculations';
 
 interface InvoiceYearTableProps {
   year: number;
@@ -29,16 +36,18 @@ export function InvoiceYearTable({
   const showUninvoiced =
     uninvoicedForYear &&
     uninvoicedForYear.revenue > 0 &&
-    (selectedStatus === 'all' || selectedStatus === 'niet gefactureerd');
-  const yearRevenue = yearInvoices.reduce((sum, inv) => sum + inv.revenue, 0);
-  const yearVat = yearRevenue * VAT_RATE;
-  const yearIncomeTax = yearInvoices.reduce((sum, inv) => sum + inv.taxReservation, 0);
+    (selectedStatus === 'all' || selectedStatus === NOT_INVOICED);
+  // Void invoices are listed but count for nothing; drafts are not declared yet
+  const issued = yearInvoices.filter((inv) => inv.status === 'sent' || inv.status === 'paid');
+  const yearRevenue = issued.reduce((sum, inv) => sum + inv.amountExclVat, 0);
+  const yearVat = issued.reduce((sum, inv) => sum + inv.vatAmount, 0);
+  const yearIncomeTax = issued.reduce((sum, inv) => sum + inv.taxReservation, 0);
 
   return (
     <Card key={year}>
       <CardContent className="pt-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-          <h3 className="text-lg font-semibold">{year || 'No Date'}</h3>
+          <h3 className="text-lg font-semibold">{year || 'Drafts'}</h3>
           <div className="flex flex-wrap items-center gap-6 text-sm">
             <span className="text-muted-foreground">
               {yearInvoices.length} invoice{yearInvoices.length !== 1 ? 's' : ''}
@@ -63,83 +72,82 @@ export function InvoiceYearTable({
           <TableHeader>
             <TableRow>
               <TableHead>Invoice #</TableHead>
-              <TableHead>Invoice Date</TableHead>
-              <TableHead>Client Type</TableHead>
+              <TableHead className="hidden md:table-cell">Client</TableHead>
+              <TableHead className="hidden md:table-cell">Invoice Date</TableHead>
+              <TableHead className="hidden md:table-cell">Due</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead className="text-right">Amount (excl. VAT)</TableHead>
-              <TableHead className="text-right">VAT</TableHead>
-              <TableHead className="text-right">Amount (incl. VAT)</TableHead>
-              <TableHead className="text-right">Income Tax</TableHead>
+              <TableHead className="text-right">
+                Amount<span className="hidden md:inline"> (excl. VAT)</span>
+              </TableHead>
+              <TableHead className="hidden text-right md:table-cell">VAT</TableHead>
+              <TableHead className="hidden text-right md:table-cell">Amount (incl. VAT)</TableHead>
+              <TableHead className="hidden text-right md:table-cell">Reserve</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {yearInvoices.map((invoice) => {
-              const vat = invoice.revenue * VAT_RATE;
-              return (
-                <TableRow key={invoice.invoiceNumber}>
-                  <TableCell className="font-medium">{invoice.invoiceNumber}</TableCell>
-                  <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
-                  <TableCell>{invoice.clientType ?? '-'}</TableCell>
-                  <TableCell>
-                    {invoice.invoiceStatus ? (
-                      <Badge
-                        variant="outline"
-                        style={{
-                          borderColor:
-                            STATUS_COLORS[invoice.invoiceStatus.toLowerCase()] ??
-                            STATUS_COLORS.default,
-                          backgroundColor: `${STATUS_COLORS[invoice.invoiceStatus.toLowerCase()] ?? STATUS_COLORS.default}20`,
-                          color:
-                            STATUS_COLORS[invoice.invoiceStatus.toLowerCase()] ??
-                            STATUS_COLORS.default,
-                        }}
-                      >
-                        {invoice.invoiceStatus}
-                      </Badge>
-                    ) : (
-                      '-'
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">{formatCurrency(invoice.revenue)}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(vat)}</TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(invoice.revenue + vat)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(invoice.taxReservation)}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+            {yearInvoices.map((invoice) => (
+              <TableRow
+                key={invoice.id}
+                className={invoice.status === 'void' ? 'text-muted-foreground' : undefined}
+              >
+                <TableCell className="font-medium">
+                  <Link
+                    href={`/finance/invoices/${invoice.id}`}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {invoice.number ?? 'Draft'}
+                  </Link>
+                  <span className="text-muted-foreground block text-xs font-normal md:hidden">
+                    {invoice.clientName}
+                  </span>
+                </TableCell>
+                <TableCell className="hidden md:table-cell">{invoice.clientName}</TableCell>
+                <TableCell className="hidden md:table-cell">
+                  {formatDate(invoice.issueDate)}
+                </TableCell>
+                <TableCell className="hidden md:table-cell">
+                  {formatDate(invoice.dueDate)}
+                </TableCell>
+                <TableCell>
+                  <InvoiceStatusBadge status={invoice.status} overdue={invoice.overdue} />
+                </TableCell>
+                <TableCell className="text-right">
+                  {formatCurrency(invoice.amountExclVat)}
+                </TableCell>
+                <TableCell className="hidden text-right md:table-cell">
+                  {formatCurrency(invoice.vatAmount)}
+                </TableCell>
+                <TableCell className="hidden text-right md:table-cell">
+                  {formatCurrency(invoice.amountInclVat)}
+                </TableCell>
+                <TableCell className="hidden text-right md:table-cell">
+                  {formatCurrency(invoice.taxReservation)}
+                </TableCell>
+              </TableRow>
+            ))}
             {showUninvoiced && (
               <TableRow className="text-muted-foreground">
                 <TableCell className="font-medium italic">
                   {uninvoicedForYear.entryCount} entries
                 </TableCell>
-                <TableCell>-</TableCell>
-                <TableCell>-</TableCell>
+                <TableCell className="hidden md:table-cell">-</TableCell>
+                <TableCell className="hidden md:table-cell">-</TableCell>
+                <TableCell className="hidden md:table-cell">-</TableCell>
                 <TableCell>
-                  <Badge
-                    variant="outline"
-                    style={{
-                      borderColor: STATUS_COLORS.default,
-                      backgroundColor: `${STATUS_COLORS.default}20`,
-                      color: STATUS_COLORS.default,
-                    }}
-                  >
-                    Niet gefactureerd
+                  <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                    {NOT_INVOICED_LABEL}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
                   {formatCurrency(uninvoicedForYear.revenue)}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="hidden text-right md:table-cell">
                   {formatCurrency(uninvoicedForYear.revenue * VAT_RATE)}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="hidden text-right md:table-cell">
                   {formatCurrency(uninvoicedForYear.revenue * (1 + VAT_RATE))}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="hidden text-right md:table-cell">
                   {formatCurrency(uninvoicedForYear.taxReservation)}
                 </TableCell>
               </TableRow>

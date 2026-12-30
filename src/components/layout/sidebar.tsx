@@ -2,22 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Pencil, Home, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme/theme-toggle';
 import { SignOutButton } from './sign-out-button';
-
-const navItems = [
-  { href: '/', label: 'Home', icon: Home },
-  { href: '/finance', label: 'Finance', icon: Wallet },
-  { href: '/drawings', label: 'Drawings', icon: Pencil },
-];
+import { isNavActive, navItems } from './nav-items';
 
 export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-64 shrink-0 flex-col border-r">
+    <aside className="bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-full w-64 shrink-0 flex-col border-r md:flex">
       <div className="border-sidebar-border flex h-14 items-center border-b px-4">
         <Link href="/" className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
           <span
@@ -33,7 +27,7 @@ export function Sidebar() {
       <nav aria-label="Main" className="flex-1 space-y-1 p-3">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const isActive = isNavActive(item.href, pathname);
 
           return (
             <Link

@@ -24,12 +24,19 @@ export function section4aVat<T extends DecimalLike<T>>(amountExclVat: T, storedV
 
 export interface BtwQuarterInput {
   revenueExclVat: number;
+  // VAT charged on the quarter's invoices (each at its own rate)
+  outputVat: number;
   regularVat: number;
   section4aVat: number;
 }
 
-export function btwQuarterSummary({ revenueExclVat, regularVat, section4aVat }: BtwQuarterInput) {
-  const btw1a = revenueExclVat * VAT_RATE;
+export function btwQuarterSummary({
+  revenueExclVat,
+  outputVat,
+  regularVat,
+  section4aVat,
+}: BtwQuarterInput) {
+  const btw1a = outputVat;
   // 4a is declared and deducted (5b) in the same return, so it cancels out of the amount owed
   const voorbelasting5b = regularVat + section4aVat;
   return {

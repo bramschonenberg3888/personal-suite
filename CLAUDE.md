@@ -2,14 +2,16 @@
 
 # personal-suite
 
-Single-user personal dashboard: freelance revenue/costs synced from Notion (pushed on to Simplicate as hours) and an Excalidraw canvas. Behind a Google sign-in for one account. Locally it binds to `127.0.0.1` only (`-H 127.0.0.1` in the `dev`/`start` scripts); the production target is Vercel + Neon (see **Hosting** below).
+Single-user personal dashboard: freelance hours, invoices and revenue kept in the app (hours pushed on to Simplicate), costs still synced from Notion, and an Excalidraw canvas. Behind a Google sign-in for one account. Locally it binds to `127.0.0.1` only (`-H 127.0.0.1` in the `dev`/`start` scripts); the production target is Vercel + Neon (see **Hosting** below).
 
 ## What each tRPC router owns
 
-- `revenue` — Notion time entries → `RevenueEntry`, KPIs, targets, projections
+- `revenue` — `RevenueEntry` KPIs, targets, projections, uninvoiced totals per year and the BTW revenue/VAT per quarter (from invoices)
+- `invoices` — invoices made from hour entries: draft, send (assigns the number), mark paid, void; UI under Finance → Revenue → Invoices, `/finance/invoices/new` and `/finance/invoices/[id]`
+- `hours` — clients, services and hour entries entered in the app (`/hours`, phone-friendly); the Clients and services editor lives in Finance → Settings
 - `costs` — Notion cost entries → `CostEntry` with VAT-per-quarter sections
 - `invoiceUpload` — PDF/image → Claude structured extraction → Notion + local `CostEntry`
-- `simplicate` — pulls projects/services/employees, pushes revenue entries as hours + mileage
+- `simplicate` — pulls projects/services/employees, pushes revenue entries as hours + mileage (target resolved per service, `src/lib/finance/simplicate-target.ts`)
 - `drawing` — Excalidraw scenes, folders, embedded files, libraries
 
 Pages are client components calling tRPC; there are no server-component DB reads.
@@ -25,7 +27,15 @@ Pages are client components calling tRPC; there are no server-component DB reads
 - **Auth is Google-only, one allowed account** (Better Auth, stateless: the session lives in a signed, encrypted cookie, no auth tables). The real guard is server-side: `getAllowedSession` (`src/lib/auth.ts`) requires `user.email === AUTH_ALLOWED_EMAIL` and a verified email; it is used by `protectedProcedure` (UNAUTHORIZED otherwise) and the `(dashboard)` layout (redirect to `/login`). `src/proxy.ts` is only an optimistic cookie check. All data still belongs to `DEFAULT_USER_ID = 'default-user'`. There is no runtime auth bypass; e2e tests sign in with real signed cookies (`tests/auth.setup.ts`). Auth env vars are required when `NODE_ENV=production`, so a build without them fails.
 - **Schema changes go through migrations, never `db push` / `migrate dev`.** Edit `schema.prisma` → `bun db:migration:new <name>` (writes SQL, doesn't apply) → review → `bun db:migrate` (`migrate deploy`) → `bun db:generate`.
 - **Money columns are `Decimal(12,2)`.** Sum with `sumDecimal`/`toDecimal`, write with `toCents` (rounds half-up from a float's decimal form), and convert with `toNumber`/`moneyToNumbers` at router output — the UI only sees numbers (`src/lib/finance/money.ts`).
-- **Notion sync refuses mass deletes** (`src/lib/finance/sync.ts`): 0 entries from Notion with local rows, or >20% deletes, throws `CONFLICT` unless `force`; the UI asks before retrying with force.
+- **Hours are entered in the app (`hours` router), per client and service.** `Client` → `Service`; a service holds the rate (null = client default) and the Simplicate project, service and hour type (null hour type = the connection default). The rate is copied onto each entry. `RevenueEntry` keeps the legacy text `client`/`type`/`clientType` columns (the dashboards read them) and gains `clientId`/`serviceId`; renaming a client rewrites them. `type` is `Uren` or `Kilometers` (km-only).
+- **Derived fields are computed in the app** (`deriveEntryFields`, `src/lib/finance/hours.ts`) and match the old Notion formulas on all 506 rows: revenue = exact minutes/60 x rate (km-only: km x per-km rate; non-billable = 0, no rate), tax reservation = round(revenue x 0.37), net income = round(revenue x 0.63) (not revenue minus tax), Dutch month names, ISO week, calendar year. Start times are wall-clock values stored as UTC. Client components must import `iso-week.ts`/`duration.ts`, never `hours.ts` (it pulls in Prisma and breaks the client bundle).
+- **An invoice is its own record (`Invoice`); entries only point at it** (`RevenueEntry.invoiceId`, `ON DELETE SET NULL`). Statuses `draft` → `sent` → `paid`, plus `void` (from sent or paid; releases the entries). The number (`YYYY-NNN`, sequence per year of the invoice date) is assigned when the invoice is **sent**, never at draft, because Dutch invoice numbers must be consecutive without gaps; a void invoice keeps its number, so it is never reused. `issue` picks the next number inside a transaction and retries on the `(userId, number)` unique index (up to 3 times). Totals (excl. VAT, VAT, incl. VAT, income-tax reserve = sum of the entries' `taxReservation`) follow the entries while draft and are frozen when sent. The VAT rate is per invoice (default 21%, 0% possible); the BTW tab sums each sent/paid invoice's own VAT per quarter of its invoice date.
+- **Entries on an invoice are locked**: `hours.entries.update/delete` reject any entry with an `invoiceId` (draft too, so a draft cannot silently shrink or change); remove it from the draft or void the invoice first. The `/hours` list shows the invoice number and disables edit/delete. A draft only accepts billable entries with revenue > 0 of its own client that are on no other invoice, otherwise the whole call is rejected.
+- **Invoice dates are calendar days in Dutch time.** Imported dates are local midnight stored as UTC (22:00/23:00 the evening before); new ones are UTC midnight. Server code reads them with `amsterdamDay/Year/Quarter` (`src/lib/finance/invoice-shared.ts`), never `getFullYear()`. Browser code must import `invoice-shared.ts` (no Prisma), never `invoice.ts` (`invoiceTotals`, Decimal maths).
+- **The old `invoiceNumber`/`invoiceDate`/`invoiceStatus` columns on `RevenueEntry` are dead**: filled by the Notion import until migration `4_invoices` turned them into 39 `Invoice` rows; nothing reads or writes them any more. Drop them in a later migration. The revenue import from Notion no longer exists (`revenue.sync`, `planNotionImport` and the revenue Notion settings are gone); `NotionConnection.revenueDatabaseId` is unused. Costs still sync from Notion.
+- **Simplicate stays hours-only**: invoices are never sent there.
+- **Simplicate push resolves the target from the entry's service**; entries without a service (none after the migration) fall back to `SimplicateMapping` by client name. Services without a project are blocked up front and listed on the Simplicate Sync tab (`hours.services.unmapped`).
+- **Notion sync refuses mass deletes** (cost sync only now) (`src/lib/finance/sync.ts`): 0 entries from Notion with local rows, or >20% deletes, throws `CONFLICT` unless `force`; the UI asks before retrying with force.
 - **Notion uses API `2025-09-03`**: rows/schema live on the database's first data source (`getDataSourceId` in `src/lib/api/notion.ts`, cached).
 - **Prisma client is generated to `src/generated/prisma`** (custom `output`). Import `@/generated/prisma/client`, never `@prisma/client`. Run `bun db:generate` after any schema edit or types silently go stale.
 - **`schema.prisma` has no `datasource.url`** — `prisma.config.ts` injects it from `.env` via `dotenv/config`. Prisma CLI commands fail unless `DATABASE_URL` is in `.env`.
@@ -51,7 +61,7 @@ Routers → `src/trpc/routers/` (one per feature, registered in `_app.ts`); exte
 
 The main pivot (full detail and open questions in `.gg/plans/pivot-app-as-source-of-truth.md`): the app, not Notion, is the system of record for everything. Notion is to be cut out completely: hours are registered directly in the app (must work on a phone) and everything else happens there too. Decided: Neon as the database, Google sign-in, invoices kept in a predefined folder on the user's PC (path to be defined), imported by a manual push from desktop. Open tension: a hosted app can't read a local folder, so that step needs a local component.
 
-**The code below still describes the pre-pivot state** (Notion sync mirrors Notion and may delete local rows; invoice upload writes to Notion). Don't build new features on top of Notion, and don't change the sync or invoice flow without a plan.
+**Revenue and invoices no longer use Notion** (hours and invoices live in the app). The code below still describes the pre-pivot state for **costs** (cost sync mirrors Notion and may delete local rows; invoice upload writes to Notion). Don't build new features on top of Notion, and don't change the cost sync or the cost invoice upload without a plan.
 
 ## Hosting (needed for the pivot: Vercel + Neon)
 

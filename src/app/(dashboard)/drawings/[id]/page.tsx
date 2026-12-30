@@ -115,7 +115,7 @@ export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
     : undefined;
 
   return (
-    <div className="flex h-full flex-col -m-6">
+    <div className="flex h-full flex-col -m-4 md:-m-6">
       <div className="flex items-center gap-4 border-b px-4 py-2">
         <Link href="/drawings">
           <Button variant="ghost" size="icon">

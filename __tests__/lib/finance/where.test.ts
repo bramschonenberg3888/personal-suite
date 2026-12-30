@@ -21,20 +21,12 @@ describe('buildRevenueWhere', () => {
     });
   });
 
-  it('can filter on invoice date instead', () => {
-    expect(buildRevenueWhere('u1', { startDate: start }, { dateField: 'invoiceDate' })).toEqual({
-      userId: 'u1',
-      invoiceDate: { gte: start },
-    });
-  });
-
   it('combines list filters and keeps billable=false', () => {
     expect(
       buildRevenueWhere('u1', {
         clients: ['Acme'],
         types: ['Dev'],
         billable: false,
-        statuses: ['Betaald'],
         clientTypes: ['B2B'],
       })
     ).toEqual({
@@ -42,7 +34,6 @@ describe('buildRevenueWhere', () => {
       client: { in: ['Acme'] },
       type: { in: ['Dev'] },
       billable: false,
-      invoiceStatus: { in: ['Betaald'] },
       clientType: { in: ['B2B'] },
     });
   });

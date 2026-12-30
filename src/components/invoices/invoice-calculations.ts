@@ -1,12 +1,18 @@
 import { getWeek } from 'date-fns';
 import type { inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '@/trpc/routers/_app';
-import { VAT_RATE, quarterNumber, quarterOf } from '@/lib/finance/vat';
-import type { ChartGroupBy } from './invoice-format';
+import { quarterNumber, quarterOf } from '@/lib/finance/vat';
+import { INVOICE_STATUS_LABELS, NOT_INVOICED_LABEL, type ChartGroupBy } from './invoice-format';
 
-type Entries = inferRouterOutputs<AppRouter>['revenue']['entries'];
-export type Invoice = Entries['byInvoice'][number];
-export type UninvoicedEntry = Entries['uninvoiced'][number];
+type Outputs = inferRouterOutputs<AppRouter>;
+export type Invoice = Outputs['invoices']['list'][number];
+export type UninvoicedEntry = Outputs['revenue']['entries']['uninvoiced'][number];
+
+export const NOT_INVOICED = 'uninvoiced';
+
+// Sent and paid invoices are the ones that count as invoiced; a void invoice counts nowhere
+const isIssued = (inv: Invoice) => inv.status === 'sent' || inv.status === 'paid';
+const isCounted = (inv: Invoice) => inv.status !== 'void';
 
 export interface DateSelection {
   year: string;
@@ -24,8 +30,8 @@ export function deriveDateFilters(invoices: Invoice[] | undefined) {
   const weeks = new Set<number>();
 
   for (const inv of invoices) {
-    if (inv.invoiceDate) {
-      const date = new Date(inv.invoiceDate);
+    if (inv.issueDate) {
+      const date = new Date(inv.issueDate);
       years.add(date.getFullYear());
       quarters.add(quarterOf(date));
       months.add(date.getMonth() + 1);
@@ -41,13 +47,14 @@ export function deriveDateFilters(invoices: Invoice[] | undefined) {
   };
 }
 
+// Drafts have no date yet, so the date filters never hide them
 export function filterAndSortInvoices(invoices: Invoice[] | undefined, selected: DateSelection) {
   if (!invoices) return [];
 
   return invoices
     .filter((inv) => {
-      if (!inv.invoiceDate) return selected.year === 'all';
-      const date = new Date(inv.invoiceDate);
+      if (!inv.issueDate) return true;
+      const date = new Date(inv.issueDate);
       const year = date.getFullYear();
       const quarter = quarterOf(date);
       const month = date.getMonth() + 1;
@@ -61,10 +68,10 @@ export function filterAndSortInvoices(invoices: Invoice[] | undefined, selected:
       return true;
     })
     .sort((a, b) => {
-      const dateA = a.invoiceDate ? new Date(a.invoiceDate).getTime() : 0;
-      const dateB = b.invoiceDate ? new Date(b.invoiceDate).getTime() : 0;
+      const dateA = a.issueDate ? new Date(a.issueDate).getTime() : Infinity;
+      const dateB = b.issueDate ? new Date(b.issueDate).getTime() : Infinity;
       if (dateA !== dateB) return dateB - dateA;
-      return (b.invoiceNumber ?? '').localeCompare(a.invoiceNumber ?? '');
+      return (b.number ?? '').localeCompare(a.number ?? '');
     });
 }
 
@@ -85,14 +92,14 @@ export function groupInvoicesByYear(
   const groups = new Map<number, Invoice[]>();
 
   for (const inv of filteredInvoices) {
-    const year = inv.invoiceDate ? new Date(inv.invoiceDate).getFullYear() : 0;
+    const year = inv.issueDate ? new Date(inv.issueDate).getFullYear() : 0;
     const existing = groups.get(year) ?? [];
     existing.push(inv);
     groups.set(year, existing);
   }
 
   // Ensure years with only uninvoiced entries also appear
-  if (selectedStatus === 'all' || selectedStatus === 'niet gefactureerd') {
+  if (selectedStatus === 'all' || selectedStatus === NOT_INVOICED) {
     for (const [year] of uninvoicedByYear) {
       if (!groups.has(year)) {
         groups.set(year, []);
@@ -100,7 +107,9 @@ export function groupInvoicesByYear(
     }
   }
 
-  return Array.from(groups.entries()).sort(([a], [b]) => b - a);
+  // Drafts (year 0) first, then newest year first
+  const order = (year: number) => (year === 0 ? Infinity : year);
+  return Array.from(groups.entries()).sort(([a], [b]) => order(b) - order(a));
 }
 
 // Respects the year filter
@@ -118,41 +127,36 @@ export function uninvoicedTotalFor(
 }
 
 export function computeMetrics(filteredInvoices: Invoice[], uninvoicedTotal: number) {
-  if (!filteredInvoices.length && !uninvoicedTotal) {
-    return {
-      totalRevenue: 0,
-      paidTotal: 0,
-      outstandingTotal: 0,
-      uninvoicedTotal: 0,
-      invoiceCount: 0,
-      avgInvoice: 0,
-      totalVat: 0,
-      totalIncomeTax: 0,
-    };
-  }
+  const issued = filteredInvoices.filter(isIssued);
+  const sum = (invoices: Invoice[], pick: (_inv: Invoice) => number) =>
+    invoices.reduce((total, inv) => total + pick(inv), 0);
 
-  const totalRevenue =
-    filteredInvoices.reduce((sum, inv) => sum + inv.revenue, 0) + uninvoicedTotal;
-  const paidTotal = filteredInvoices
-    .filter((inv) => inv.invoiceStatus?.toLowerCase() === 'betaald')
-    .reduce((sum, inv) => sum + inv.revenue, 0);
-  const outstandingTotal = filteredInvoices
-    .filter((inv) => inv.invoiceStatus?.toLowerCase() === 'gefactureerd')
-    .reduce((sum, inv) => sum + inv.revenue, 0);
-  const invoiceCount = filteredInvoices.length;
-  const avgInvoice = invoiceCount > 0 ? totalRevenue / invoiceCount : 0;
-  const totalVat = totalRevenue * VAT_RATE;
-  const totalIncomeTax = filteredInvoices.reduce((sum, inv) => sum + inv.taxReservation, 0);
+  const paidTotal = sum(
+    issued.filter((inv) => inv.status === 'paid'),
+    (inv) => inv.amountExclVat
+  );
+  const outstanding = issued.filter((inv) => inv.status === 'sent');
+  const outstandingTotal = sum(outstanding, (inv) => inv.amountExclVat);
+  const overdue = outstanding.filter((inv) => inv.overdue);
+  const draftTotal = sum(
+    filteredInvoices.filter((inv) => inv.status === 'draft'),
+    (inv) => inv.amountExclVat
+  );
+  const invoicedTotal = paidTotal + outstandingTotal;
+  const invoiceCount = issued.length;
 
   return {
-    totalRevenue,
+    totalRevenue: invoicedTotal + draftTotal + uninvoicedTotal,
     paidTotal,
     outstandingTotal,
+    overdueCount: overdue.length,
+    overdueTotal: sum(overdue, (inv) => inv.amountExclVat),
+    draftTotal,
     uninvoicedTotal,
     invoiceCount,
-    avgInvoice,
-    totalVat,
-    totalIncomeTax,
+    avgInvoice: invoiceCount > 0 ? invoicedTotal / invoiceCount : 0,
+    totalVat: sum(issued, (inv) => inv.vatAmount),
+    totalIncomeTax: sum(issued, (inv) => inv.taxReservation),
   };
 }
 
@@ -167,11 +171,11 @@ export function computeStatusBreakdown(
 
   const byStatus = new Map<string, { count: number; revenue: number }>();
 
-  for (const inv of filteredInvoices) {
-    const status = inv.invoiceStatus ?? 'Unknown';
+  for (const inv of filteredInvoices.filter(isCounted)) {
+    const status = INVOICE_STATUS_LABELS[inv.status] ?? inv.status;
     const current = byStatus.get(status) ?? { count: 0, revenue: 0 };
     current.count += 1;
-    current.revenue += inv.revenue;
+    current.revenue += inv.amountExclVat;
     byStatus.set(status, current);
   }
 
@@ -180,7 +184,7 @@ export function computeStatusBreakdown(
       selectedYear === 'all'
         ? (uninvoiced?.reduce((sum, e) => sum + e.entryCount, 0) ?? 0)
         : (uninvoicedByYear.get(parseInt(selectedYear))?.entryCount ?? 0);
-    byStatus.set('Niet gefactureerd', {
+    byStatus.set(NOT_INVOICED_LABEL, {
       count: uninvoicedCount,
       revenue: uninvoicedTotal,
     });
@@ -200,11 +204,11 @@ export function computeClientTypeBreakdown(filteredInvoices: Invoice[]) {
 
   const byType = new Map<string, { count: number; revenue: number }>();
 
-  for (const inv of filteredInvoices) {
+  for (const inv of filteredInvoices.filter(isCounted)) {
     const clientType = inv.clientType ?? 'Unknown';
     const current = byType.get(clientType) ?? { count: 0, revenue: 0 };
     current.count += 1;
-    current.revenue += inv.revenue;
+    current.revenue += inv.amountExclVat;
     byType.set(clientType, current);
   }
 
@@ -219,15 +223,15 @@ export function computeClientTypeBreakdown(filteredInvoices: Invoice[]) {
 
 // Revenue per period, with empty periods in the date range filled with 0
 export function computePeriodBreakdown(filteredInvoices: Invoice[], groupBy: ChartGroupBy) {
-  if (!filteredInvoices.length) return [];
+  if (!filteredInvoices.some(isIssued)) return [];
 
   const byPeriod = new Map<string, number>();
   let minDate: Date | null = null;
   let maxDate: Date | null = null;
 
-  for (const inv of filteredInvoices) {
-    if (inv.invoiceDate) {
-      const date = new Date(inv.invoiceDate);
+  for (const inv of filteredInvoices.filter(isIssued)) {
+    if (inv.issueDate) {
+      const date = new Date(inv.issueDate);
       if (!minDate || date < minDate) minDate = date;
       if (!maxDate || date > maxDate) maxDate = date;
 
@@ -239,7 +243,7 @@ export function computePeriodBreakdown(filteredInvoices: Invoice[], groupBy: Cha
       } else {
         key = `${date.getFullYear()}`;
       }
-      byPeriod.set(key, (byPeriod.get(key) ?? 0) + inv.revenue);
+      byPeriod.set(key, (byPeriod.get(key) ?? 0) + inv.amountExclVat);
     }
   }
 

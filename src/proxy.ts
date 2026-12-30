@@ -11,5 +11,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // API routes answer 401 themselves; login, Next assets and icons stay public.
-  matcher: ['/((?!api/|_next/static|_next/image|login|icon.ico|icon.svg|favicon.ico).*)'],
+  matcher: [
+    '/((?!api/|_next/static|_next/image|login|manifest.webmanifest|icon.ico|icon.svg|favicon.ico).*)',
+  ],
 };

@@ -27,6 +27,9 @@ model User {
   revenueTargets       RevenueTarget[]
   simplicateConnection SimplicateConnection?
   simplicateMappings   SimplicateMapping[]
+  clients              Client[]
+  services             Service[]
+  invoices             Invoice[]
 }
 
 // ===== EXCALIDRAW =====
@@ -102,9 +105,13 @@ model NotionConnection {
 
 model RevenueEntry {
   id                 String    @id @default(cuid())
-  notionPageId       String    @unique
+  notionPageId       String?   @unique // null for entries created in the app
   userId             String
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId           String?
+  clientRef          Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  serviceId          String?
+  service            Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   description        String?
   kilometers         Float?
   minutes            Int?
@@ -128,6 +135,10 @@ model RevenueEntry {
   invoiceDate        DateTime?
   invoiceStatus      String?
   clientType         String?
+  // Set when the entry is on an invoice (see Invoice). The three legacy invoice* columns above are
+  // Notion leftovers, no longer read; drop them in a later migration.
+  invoiceId          String?
+  invoice            Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   syncedAt           DateTime  @default(now())
   // Simplicate sync fields
   simplicateHoursId  String?
@@ -137,6 +148,79 @@ model RevenueEntry {
   @@index([userId])
   @@index([userId, year])
   @@index([startTime])
+  @@index([clientId])
+  @@index([serviceId])
+  @@index([invoiceId])
+}
+
+// A client has one or more services; each service knows where its hours go in Simplicate.
+model Client {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  clientType  String? // e.g. 'SCEX' | 'BSC', used by the invoice filters
+  defaultRate Decimal?       @db.Decimal(12, 2)
+  active      Boolean        @default(true)
+  services    Service[]
+  entries     RevenueEntry[]
+  invoices    Invoice[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Service {
+  id                   String         @id @default(cuid())
+  userId               String
+  user                 User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId             String
+  client               Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name                 String
+  rate                 Decimal?       @db.Decimal(12, 2) // null = the client's default rate
+  simplicateProjectId  String?
+  simplicateServiceId  String?
+  simplicateHourTypeId String? // null = the connection's default hour type
+  billableDefault      Boolean        @default(true)
+  active               Boolean        @default(true)
+  entries              RevenueEntry[]
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@unique([clientId, name])
+  @@index([userId])
+}
+
+// An invoice is its own record; entries only point at it. The number is assigned when the invoice
+// is sent (Dutch rule: consecutive, no gaps), so drafts have none and a void invoice keeps its number.
+// Totals are kept in step with the entries while draft and frozen when sent.
+model Invoice {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId       String
+  client         Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  number         String? // 'YYYY-NNN', null while draft
+  issueDate      DateTime?
+  dueDate        DateTime?
+  status         String         @default("draft") // 'draft' | 'sent' | 'paid' | 'void'
+  paidAt         DateTime?
+  vatRate        Decimal        @default(0.21) @db.Decimal(5, 4)
+  amountExclVat  Decimal        @default(0) @db.Decimal(12, 2)
+  vatAmount      Decimal        @default(0) @db.Decimal(12, 2)
+  amountInclVat  Decimal        @default(0) @db.Decimal(12, 2)
+  taxReservation Decimal        @default(0) @db.Decimal(12, 2) // income-tax reserve estimate
+  notes          String?
+  entries        RevenueEntry[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([userId, number])
+  @@index([userId])
+  @@index([userId, status])
+  @@index([clientId])
 }
 
 model CostEntry {

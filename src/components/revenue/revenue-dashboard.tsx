@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { RefreshCw, Loader2, AlertCircle, Database, X, Check } from 'lucide-react';
+import { X, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { useTRPC } from '@/trpc/client';
-import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { KpiCards } from './kpi-cards';
 import { InteractiveMetricsChart } from './interactive-metrics-chart';
 import { ClientBreakdown } from './client-breakdown';
@@ -79,23 +79,10 @@ export function RevenueDashboard() {
         ? false
         : undefined;
 
-  const queryClient = useQueryClient();
-  const { data: connection, isLoading: connectionLoading } = useQuery(
-    trpc.revenue.connection.get.queryOptions()
-  );
-
-  const { data: filterOptions } = useQuery(
-    trpc.revenue.entries.filterOptions.queryOptions(undefined, {
-      enabled: !!connection,
-    })
-  );
+  const { data: filterOptions } = useQuery(trpc.revenue.entries.filterOptions.queryOptions());
 
   // Fetch all entries to derive date filter options
-  const { data: allEntries } = useQuery(
-    trpc.revenue.entries.list.queryOptions(undefined, {
-      enabled: !!connection,
-    })
-  );
+  const { data: allEntries } = useQuery(trpc.revenue.entries.list.queryOptions());
 
   // Derive available years, quarters, months, weeks from entries
   const periodFilters = useMemo(() => {
@@ -180,35 +167,13 @@ export function RevenueDashboard() {
   }, [dateRange, selectedYear, selectedQuarter, selectedMonth, selectedWeek]);
 
   const { data: kpiData, isLoading: kpisLoading } = useQuery(
-    trpc.revenue.entries.kpis.queryOptions(
-      {
-        startDate: effectiveDateRange.from,
-        endDate: effectiveDateRange.to,
-        clients: selectedClients.length > 0 ? selectedClients : undefined,
-        billable: billableFilter,
-      },
-      { enabled: !!connection }
-    )
-  );
-
-  const syncMutation = useMutation(
-    trpc.revenue.sync.mutationOptions({
-      onSuccess: () => {
-        queryClient.invalidateQueries(trpc.revenue.entries.pathFilter());
-        queryClient.invalidateQueries(trpc.revenue.connection.pathFilter());
-      },
+    trpc.revenue.entries.kpis.queryOptions({
+      startDate: effectiveDateRange.from,
+      endDate: effectiveDateRange.to,
+      clients: selectedClients.length > 0 ? selectedClients : undefined,
+      billable: billableFilter,
     })
   );
-
-  const handleSync = () => {
-    syncMutation.mutate(undefined, {
-      onError: (error) => {
-        if (error.data?.code === 'CONFLICT' && window.confirm(`${error.message}\n\nSync anyway?`)) {
-          syncMutation.mutate({ force: true });
-        }
-      },
-    });
-  };
 
   const clearFilters = () => {
     setDateRange({});
@@ -251,63 +216,9 @@ export function RevenueDashboard() {
     );
   };
 
-  // No connection configured
-  if (!connectionLoading && !connection?.revenueDatabaseId) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="bg-muted rounded-full p-4">
-          <Database className="text-muted-foreground h-8 w-8" />
-        </div>
-        <h2 className="mt-4 text-xl font-semibold">Connect Your Notion Database</h2>
-        <p className="text-muted-foreground mt-2 max-w-sm text-center">
-          To get started, connect your Notion time tracking database in the Settings tab.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Revenue Overview</h2>
-          {connection?.revenueLastSyncAt && (
-            <p className="text-muted-foreground mt-1 text-sm">
-              Last synced:{' '}
-              {new Intl.DateTimeFormat('nl-NL', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              }).format(new Date(connection.revenueLastSyncAt))}
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <Button onClick={handleSync} disabled={syncMutation.isPending}>
-            {syncMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Syncing...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="mr-2 h-4 w-4" />
-                Sync Now
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
-
-      {/* Sync error */}
-      {syncMutation.error && (
-        <Card className="border-destructive/30 bg-destructive/10">
-          <CardContent className="flex items-center gap-2 py-3">
-            <AlertCircle className="h-5 w-5 text-destructive" />
-            <span className="text-destructive">{syncMutation.error.message}</span>
-          </CardContent>
-        </Card>
-      )}
+      <h2 className="text-xl font-semibold">Revenue Overview</h2>
 
       {/* Filters */}
       <Card>

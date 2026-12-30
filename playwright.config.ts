@@ -21,7 +21,7 @@ export default defineConfig({
     },
     {
       name: 'signed-in',
-      testMatch: ['homepage.spec.ts', 'api.spec.ts'],
+      testMatch: ['homepage.spec.ts', 'api.spec.ts', 'hours.spec.ts', 'invoices.spec.ts'],
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: ALLOWED_STATE },
     },

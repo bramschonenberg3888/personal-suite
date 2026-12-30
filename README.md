@@ -2,7 +2,8 @@
 
 A single-user personal dashboard. It runs on your own machine and is being moved to Vercel + Neon (see [Deploy to Vercel](#deploy-to-vercel)):
 
-- **Finance** – freelance revenue and costs synced from Notion, KPIs and targets, invoices, the quarterly VAT (BTW) overview, invoice upload with Claude extraction, and pushing hours to Simplicate.
+- **Hours** – register hours and kilometres per client and service, from a phone or desktop.
+- **Finance** – freelance revenue from those hours, invoices made from hour entries, KPIs and targets, the quarterly VAT (BTW) overview, costs synced from Notion, cost invoice upload with Claude extraction, and pushing hours to Simplicate.
 - **Drawings** – an Excalidraw canvas with folders and libraries.
 
 Every page and API call requires a Google sign-in with the one account in `AUTH_ALLOWED_EMAIL`; any other Google account is refused. Locally the app binds to `127.0.0.1` only, so it is reachable from this computer and not from the network.
@@ -36,7 +37,7 @@ bun dev              # http://127.0.0.1:3000
 | `DATABASE_URL`        | yes      | e.g. `postgresql://postgres:postgres@localhost:5433/personal_suite`                      |
 | `DIRECT_DATABASE_URL` | no       | Direct (non-pooled) URL used only by `bun db:migrate`; defaults to `DATABASE_URL`        |
 | `POSTGRES_PASSWORD`   | yes      | Password for the Postgres container; must match the one in `DATABASE_URL`                |
-| `NOTION_API_KEY`      | no       | Notion integration token for revenue/cost sync                                           |
+| `NOTION_API_KEY`      | no       | Notion integration token for the cost sync                                               |
 | `ANTHROPIC_API_KEY`   | no       | Invoice extraction                                                                       |
 | `BETTER_AUTH_SECRET`  | prod     | Signs and encrypts the session cookie; 32+ random characters (`openssl rand -base64 32`) |
 | `BETTER_AUTH_URL`     | prod     | The app's URL, e.g. `http://localhost:3088`; must match the Google redirect URI          |

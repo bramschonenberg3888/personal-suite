@@ -6,7 +6,6 @@ export interface RevenueFilterInput {
   clients?: string[];
   types?: string[];
   billable?: boolean;
-  statuses?: string[];
   clientTypes?: string[];
 }
 
@@ -28,16 +27,15 @@ function dateRange(startDate?: Date, endDate?: Date) {
 export function buildRevenueWhere(
   userId: string,
   input: RevenueFilterInput | undefined,
-  options: { dateField?: 'startTime' | 'invoiceDate'; base?: Prisma.RevenueEntryWhereInput } = {}
+  options: { base?: Prisma.RevenueEntryWhereInput } = {}
 ): Prisma.RevenueEntryWhereInput {
   const where: Prisma.RevenueEntryWhereInput = { userId, ...options.base };
 
   const range = dateRange(input?.startDate, input?.endDate);
-  if (range) where[options.dateField ?? 'startTime'] = range;
+  if (range) where.startTime = range;
   if (input?.clients?.length) where.client = { in: input.clients };
   if (input?.types?.length) where.type = { in: input.types };
   if (input?.billable !== undefined) where.billable = input.billable;
-  if (input?.statuses?.length) where.invoiceStatus = { in: input.statuses };
   if (input?.clientTypes?.length) where.clientType = { in: input.clientTypes };
 
   return where;

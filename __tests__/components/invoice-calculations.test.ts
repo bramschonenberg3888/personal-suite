@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NOT_INVOICED,
   computeClientTypeBreakdown,
   computeMetrics,
   computePeriodBreakdown,
@@ -15,11 +16,15 @@ import {
 
 const invoice = (overrides: Partial<Invoice>): Invoice =>
   ({
-    invoiceNumber: '2026-001',
-    invoiceDate: new Date(2026, 0, 15),
-    invoiceStatus: 'Betaald',
+    id: 'x',
+    number: '2026-001',
+    issueDate: new Date(2026, 0, 15),
+    status: 'paid',
+    overdue: false,
     clientType: 'SCEX',
-    revenue: 1000,
+    amountExclVat: 1000,
+    vatAmount: 210,
+    amountInclVat: 1210,
     taxReservation: 300,
     ...overrides,
   }) as Invoice;
@@ -27,17 +32,34 @@ const invoice = (overrides: Partial<Invoice>): Invoice =>
 const all = { year: 'all', quarter: 'all', month: 'all', week: 'all' };
 
 const invoices = [
-  invoice({ invoiceNumber: '2025-002', invoiceDate: new Date(2025, 10, 3), revenue: 500 }),
-  invoice({ invoiceNumber: '2026-001', invoiceDate: new Date(2026, 0, 15), revenue: 1000 }),
   invoice({
-    invoiceNumber: '2026-002',
-    invoiceDate: new Date(2026, 3, 1),
-    invoiceStatus: 'Gefactureerd',
+    id: 'a',
+    number: '2025-002',
+    issueDate: new Date(2025, 10, 3),
+    amountExclVat: 500,
+    vatAmount: 105,
+  }),
+  invoice({ id: 'b', number: '2026-001', issueDate: new Date(2026, 0, 15) }),
+  invoice({
+    id: 'c',
+    number: '2026-002',
+    issueDate: new Date(2026, 3, 1),
+    status: 'sent',
     clientType: 'Direct',
-    revenue: 2000,
+    amountExclVat: 2000,
+    vatAmount: 0, // a 0% invoice
     taxReservation: 600,
   }),
-  invoice({ invoiceNumber: 'no-date', invoiceDate: null, revenue: 50 }),
+  invoice({
+    id: 'd',
+    number: null,
+    issueDate: null,
+    status: 'draft',
+    amountExclVat: 50,
+    vatAmount: 10.5,
+    taxReservation: 18.5,
+  }),
+  invoice({ id: 'e', number: '2026-003', status: 'void', amountExclVat: 9999 }),
 ];
 
 const uninvoiced = [
@@ -64,38 +86,39 @@ describe('deriveDateFilters', () => {
 });
 
 describe('filterAndSortInvoices', () => {
-  it('sorts newest first and keeps undated invoices only when no year is selected', () => {
-    const sorted = filterAndSortInvoices(invoices, all);
-    expect(sorted.map((i) => i.invoiceNumber)).toEqual([
-      '2026-002',
-      '2026-001',
-      '2025-002',
-      'no-date',
+  it('puts drafts first, then newest first, newest number first on the same day', () => {
+    expect(filterAndSortInvoices(invoices, all).map((i) => i.id)).toEqual([
+      'd',
+      'c',
+      'e',
+      'b',
+      'a',
     ]);
-    expect(filterAndSortInvoices(invoices, { ...all, year: '2026' })).toHaveLength(2);
+  });
+
+  it('never hides a draft behind a date filter', () => {
+    const in2025 = filterAndSortInvoices(invoices, { ...all, year: '2025' });
+    expect(in2025.map((i) => i.id).sort()).toEqual(['a', 'd']);
   });
 
   it('puts 1 April in Q2 and 31 March in Q1', () => {
     const edge = [
-      invoice({ invoiceNumber: 'a', invoiceDate: new Date(2026, 2, 31) }),
-      invoice({ invoiceNumber: 'b', invoiceDate: new Date(2026, 3, 1) }),
+      invoice({ id: 'a', issueDate: new Date(2026, 2, 31) }),
+      invoice({ id: 'b', issueDate: new Date(2026, 3, 1) }),
     ];
-    expect(
-      filterAndSortInvoices(edge, { ...all, quarter: 'Q1' }).map((i) => i.invoiceNumber)
-    ).toEqual(['a']);
-    expect(
-      filterAndSortInvoices(edge, { ...all, quarter: 'Q2' }).map((i) => i.invoiceNumber)
-    ).toEqual(['b']);
+    expect(filterAndSortInvoices(edge, { ...all, quarter: 'Q1' }).map((i) => i.id)).toEqual(['a']);
+    expect(filterAndSortInvoices(edge, { ...all, quarter: 'Q2' }).map((i) => i.id)).toEqual(['b']);
   });
 });
 
 describe('grouping and uninvoiced totals', () => {
   const byYear = mapUninvoicedByYear(uninvoiced);
 
-  it('adds years that only have uninvoiced entries, except when filtering on another status', () => {
-    const only2026 = filterAndSortInvoices(invoices, { ...all, year: '2026' });
-    expect(groupInvoicesByYear(only2026, byYear, 'all').map(([y]) => y)).toEqual([2026, 2025]);
-    expect(groupInvoicesByYear(only2026, byYear, 'betaald').map(([y]) => y)).toEqual([2026]);
+  it('shows drafts as their own group first, and adds years that only have uninvoiced entries', () => {
+    const rows = filterAndSortInvoices(invoices, { ...all, year: '2026' });
+    expect(groupInvoicesByYear(rows, byYear, 'all').map(([y]) => y)).toEqual([0, 2026, 2025]);
+    expect(groupInvoicesByYear(rows, byYear, 'paid').map(([y]) => y)).toEqual([0, 2026]);
+    expect(groupInvoicesByYear([], byYear, NOT_INVOICED).map(([y]) => y)).toEqual([2026, 2025]);
   });
 
   it('respects the year filter in the uninvoiced total', () => {
@@ -111,27 +134,47 @@ describe('computeMetrics', () => {
     expect(computeMetrics([], 0).totalRevenue).toBe(0);
   });
 
-  it('adds uninvoiced revenue to the total and splits paid from outstanding', () => {
+  it('splits paid from outstanding, counts drafts and uninvoiced as revenue, ignores void', () => {
     const m = computeMetrics(invoices, 400);
-    expect(m.totalRevenue).toBe(3950);
-    expect(m.paidTotal).toBe(1550);
+    expect(m.paidTotal).toBe(1500);
     expect(m.outstandingTotal).toBe(2000);
-    expect(m.invoiceCount).toBe(4);
-    expect(m.totalVat).toBeCloseTo(3950 * 0.21);
-    expect(m.totalIncomeTax).toBe(1500);
+    expect(m.draftTotal).toBe(50);
+    expect(m.totalRevenue).toBe(3950);
+    expect(m.invoiceCount).toBe(3);
+    expect(m.avgInvoice).toBeCloseTo(3500 / 3);
+  });
+
+  it("sums each invoice's own VAT (a 0% invoice adds none) and reserve over sent and paid", () => {
+    const m = computeMetrics(invoices, 400);
+    expect(m.totalVat).toBe(315);
+    expect(m.totalIncomeTax).toBe(1200);
+  });
+
+  it('reports overdue outstanding invoices', () => {
+    const m = computeMetrics(
+      [
+        invoice({ status: 'sent', overdue: true, amountExclVat: 700 }),
+        invoice({ status: 'sent', overdue: false, amountExclVat: 300 }),
+      ],
+      0
+    );
+    expect(m.outstandingTotal).toBe(1000);
+    expect(m.overdueCount).toBe(1);
+    expect(m.overdueTotal).toBe(700);
   });
 });
 
 describe('breakdowns', () => {
-  it('lists the uninvoiced amount as its own status, biggest first', () => {
+  it('lists the uninvoiced amount as its own status, biggest first, without void', () => {
     const byYear = mapUninvoicedByYear(uninvoiced);
     const rows = computeStatusBreakdown(invoices, 400, uninvoiced, byYear, 'all');
-    expect(rows[0]).toEqual({ name: 'Gefactureerd', value: 2000, count: 1 });
-    expect(rows.find((r) => r.name === 'Niet gefactureerd')).toEqual({
-      name: 'Niet gefactureerd',
+    expect(rows[0]).toEqual({ name: 'Sent', value: 2000, count: 1 });
+    expect(rows.find((r) => r.name === 'Not invoiced')).toEqual({
+      name: 'Not invoiced',
       value: 400,
       count: 7,
     });
+    expect(rows.some((r) => r.name === 'Void')).toBe(false);
   });
 
   it('groups by client type', () => {

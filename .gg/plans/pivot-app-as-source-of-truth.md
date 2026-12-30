@@ -30,8 +30,8 @@ The app is going to run on Vercel, but invoices are meant to stay in a folder on
 ## Suggested order
 
 1. Finish hosting: Google credentials, production deploy, limits re-check (`step3` steps 14-16).
-2. Build hours entry in the app, mobile-friendly, so Notion is no longer needed for registering.
-3. Do a last import from Notion, then remove the Notion sync, `NotionConnection`, `NOTION_API_KEY` and the Notion write from invoice upload (with a migration, never `db push`).
+2. ~~Build hours entry in the app, mobile-friendly, so Notion is no longer needed for registering.~~ **Done in code (`step4-hours-entry.md`).** Applied to the local database only: take a hosted backup and run `bun db:migrate` against Neon (migration `3_hours_entry`) before deploying, and phone use needs step 1. The revenue import from Notion is now create-only. ~~Next blocker: invoicing in the app.~~ **Done in code (`step5-invoices.md`).** Invoices are their own `Invoice` records made from hour entries (draft, send, paid, void; number assigned on send), the 39 existing Notion invoices were migrated, and the revenue import from Notion is removed. Applied to the local database only (migration `4_invoices`): take a hosted backup and run `bun db:migrate` against Neon before deploying. **Remaining Notion: costs** (`costs` router, cost invoice upload, `NotionConnection`).
+3. Revenue sync is already removed (step 5). Still to do for costs: a last import from Notion, then remove the cost sync, `NotionConnection`, `NOTION_API_KEY` and the Notion write from invoice upload (with a migration, never `db push`). Also drop the dead `invoiceNumber`/`invoiceDate`/`invoiceStatus` columns of `RevenueEntry`.
 4. Settle the local invoice folder and how the app picks files up.
 
 Each of these needs its own plan before code.

@@ -80,6 +80,13 @@ export function TimeEntriesList() {
 
   const { data: filterOptions } = useQuery(trpc.revenue.entries.filterOptions.queryOptions());
 
+  // Services without a Simplicate project: their entries can't be pushed yet
+  const { data: unmappedServices } = useQuery(trpc.hours.services.unmapped.queryOptions());
+  const unmappedServiceIds = useMemo(
+    () => new Set(unmappedServices?.map((s) => s.id)),
+    [unmappedServices]
+  );
+
   // Check Simplicate connection
   const { data: simplicateConnection } = useQuery(trpc.simplicate.connection.get.queryOptions());
 
@@ -177,11 +184,12 @@ export function TimeEntriesList() {
   const pushableEntries = useMemo(() => {
     return filteredEntries.filter((e) => {
       if (isFullySynced(e)) return false;
+      if (e.serviceId && unmappedServiceIds.has(e.serviceId)) return false;
       if (!e.startTime || !e.client) return false;
       if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0;
       return !!e.hours;
     });
-  }, [filteredEntries]);
+  }, [filteredEntries, unmappedServiceIds]);
 
   // Group entries by sync status
   const entriesByStatus = useMemo(() => {
@@ -193,11 +201,15 @@ export function TimeEntriesList() {
     };
     const incomplete = filteredEntries.filter((e) => !e.simplicateHoursId && !isEntryComplete(e));
     const pending = filteredEntries.filter(
-      (e) => !e.simplicateHoursId && e.simplicateStatus !== 'failed' && isEntryComplete(e)
+      (e) =>
+        !e.simplicateHoursId &&
+        e.simplicateStatus !== 'failed' &&
+        isEntryComplete(e) &&
+        !(e.serviceId && unmappedServiceIds.has(e.serviceId))
     );
 
     return { synced, pending, failed, incomplete };
-  }, [filteredEntries]);
+  }, [filteredEntries, unmappedServiceIds]);
 
   // Group entries by year (newest first)
   type Entry = NonNullable<typeof entries>[number];
@@ -277,18 +289,25 @@ export function TimeEntriesList() {
     return `${h}h ${m}m`;
   };
 
-  const getYearStatusCounts = useCallback((yearEntries: NonNullable<typeof entries>) => {
-    const synced = yearEntries.filter(isFullySynced).length;
-    const failed = yearEntries.filter(isPushFailed).length;
-    const isEntryComplete = (e: (typeof yearEntries)[number]) => {
-      if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0 && !!e.startTime && !!e.client;
-      return !!e.hours && !!e.startTime && !!e.client;
-    };
-    const ready = yearEntries.filter(
-      (e) => !e.simplicateHoursId && e.simplicateStatus !== 'failed' && isEntryComplete(e)
-    ).length;
-    return { synced, ready, failed };
-  }, []);
+  const getYearStatusCounts = useCallback(
+    (yearEntries: NonNullable<typeof entries>) => {
+      const synced = yearEntries.filter(isFullySynced).length;
+      const failed = yearEntries.filter(isPushFailed).length;
+      const isEntryComplete = (e: (typeof yearEntries)[number]) => {
+        if (e.type === 'Kilometers') return (e.kilometers ?? 0) > 0 && !!e.startTime && !!e.client;
+        return !!e.hours && !!e.startTime && !!e.client;
+      };
+      const ready = yearEntries.filter(
+        (e) =>
+          !e.simplicateHoursId &&
+          e.simplicateStatus !== 'failed' &&
+          isEntryComplete(e) &&
+          !(e.serviceId && unmappedServiceIds.has(e.serviceId))
+      ).length;
+      return { synced, ready, failed };
+    },
+    [unmappedServiceIds]
+  );
 
   const formatCurrency = (amount: number | null) => {
     if (!amount) return '-';
@@ -589,6 +608,24 @@ export function TimeEntriesList() {
                 </div>
               )}
 
+              {unmappedServices && unmappedServices.length > 0 && (
+                <div className="mb-4 rounded-lg border border-warning/30 bg-warning/10 p-3">
+                  <div className="flex items-start gap-2 text-warning">
+                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                    <div className="text-sm">
+                      <p className="font-medium">Some services have no Simplicate project</p>
+                      <p className="mt-1">
+                        {unmappedServices
+                          .map((s) => `${s.clientName} · ${s.name} (${s.pendingEntries})`)
+                          .join(', ')}
+                        . Set the project under Settings → Clients and services; until then these
+                        entries can&apos;t be pushed.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Entries table grouped by year */}
               <div className="rounded-md border">
                 <Table>
@@ -675,7 +712,11 @@ export function TimeEntriesList() {
                               entry.type === 'Kilometers'
                                 ? (entry.kilometers ?? 0) <= 0 || !entry.startTime || !entry.client
                                 : !entry.hours || !entry.startTime || !entry.client;
-                            const canPush = !isSynced && !isIncomplete;
+                            const isUnmapped =
+                              !isSynced &&
+                              !!entry.serviceId &&
+                              unmappedServiceIds.has(entry.serviceId);
+                            const canPush = !isSynced && !isIncomplete && !isUnmapped;
 
                             return (
                               <TableRow key={entry.id}>
@@ -737,6 +778,12 @@ export function TimeEntriesList() {
                                       className="text-muted-foreground gap-1"
                                     >
                                       Incomplete
+                                    </Badge>
+                                  )}
+                                  {isUnmapped && !isFailed && (
+                                    <Badge variant="outline" className="text-warning gap-1">
+                                      <AlertTriangle className="h-3 w-3" />
+                                      No mapping
                                     </Badge>
                                   )}
                                   {canPush && !isFailed && (

@@ -3,6 +3,10 @@ import { TRPCError } from '@trpc/server';
 import { createTRPCRouter, protectedProcedure } from '../init';
 import { createSimplicateClient, transformToSimplicateHours } from '@/lib/api/simplicate';
 import { SIMPLICATE_STATUS } from '@/lib/finance/simplicate-status';
+import {
+  resolveSimplicateTarget,
+  type LegacyProjectMapping,
+} from '@/lib/finance/simplicate-target';
 
 export const simplicateRouter = createTRPCRouter({
   // Connection management
@@ -319,19 +323,12 @@ export const simplicateRouter = createTRPCRouter({
         });
       }
 
-      if (!connection.hoursTypeId) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'Hours type not configured in Simplicate settings',
-        });
-      }
-
       // Get project mappings
       const mappings = await ctx.db.simplicateMapping.findMany({
         where: { userId: ctx.userId, mappingType: 'project' },
       });
 
-      const projectMappings = new Map<string, { projectId: string; serviceId: string | null }>();
+      const projectMappings = new Map<string, LegacyProjectMapping>();
 
       for (const mapping of mappings) {
         projectMappings.set(mapping.notionValue, {
@@ -346,6 +343,7 @@ export const simplicateRouter = createTRPCRouter({
           id: { in: input.entryIds },
           userId: ctx.userId,
         },
+        include: { service: true },
       });
 
       if (entries.length === 0) {
@@ -383,8 +381,8 @@ export const simplicateRouter = createTRPCRouter({
 
         // Derive hours from minutes if not set
         const entryHours = entry.hours ?? (entry.minutes ? entry.minutes / 60 : null);
-        const isKilometersOnly =
-          entry.type === 'Kilometers' && !entryHours && entry.kilometers && entry.kilometers > 0;
+        // Kilometres-only: no hours but kilometres (covers the legacy type 'Kilometers' too)
+        const isKilometersOnly = !entryHours && !!entry.kilometers && entry.kilometers > 0;
 
         // Validate entry has required fields (unless it's a kilometers-only entry)
         if (!isKilometersOnly && (!entryHours || !entry.startTime)) {
@@ -396,31 +394,34 @@ export const simplicateRouter = createTRPCRouter({
           continue;
         }
 
-        // Resolve a date for the entry (startTime, or invoiceDate as fallback)
-        const entryDate = entry.startTime ?? entry.invoiceDate;
+        const entryDate = entry.startTime;
         if (!entryDate) {
           results.push({
             entryId: entry.id,
             success: false,
-            error: 'Entry missing date (start time or invoice date)',
+            error: 'Entry missing date (start time)',
           });
           continue;
         }
 
-        // Find project mapping
-        const projectMapping = entry.client ? projectMappings.get(entry.client) : undefined;
+        const resolved = resolveSimplicateTarget(entry, projectMappings, connection.hoursTypeId);
+        if (!resolved.ok) {
+          results.push({ entryId: entry.id, success: false, error: resolved.error });
+          continue;
+        }
+        const projectMapping = resolved.target;
 
-        if (!projectMapping) {
+        if (!isKilometersOnly && !retryMileageOnly && !projectMapping.hourTypeId) {
           results.push({
             entryId: entry.id,
             success: false,
-            error: `No project mapping found for client: ${entry.client ?? 'unknown'}`,
+            error: 'Hours type not configured in Simplicate settings or on the service',
           });
           continue;
         }
 
         try {
-          // Resolve project service: use mapped service, or auto-find one for the entry date
+          // Resolve project service: use the mapped service, or auto-find one for the entry date
           let serviceId = projectMapping.serviceId ?? undefined;
           if (!serviceId) {
             const dateStr = entryDate.toISOString().split('T')[0];
@@ -457,7 +458,7 @@ export const simplicateRouter = createTRPCRouter({
                   employeeId: connection.employeeId,
                   projectId: projectMapping.projectId,
                   projectServiceId: serviceId,
-                  hourTypeId: connection.hoursTypeId,
+                  hourTypeId: projectMapping.hourTypeId!,
                 }
               );
 
@@ -559,7 +560,7 @@ export const simplicateRouter = createTRPCRouter({
       };
     }),
 
-  // Get sync status for entries
+  // Get sync status for entries; `mappingError` says why a push would fail before it is tried
   syncStatus: protectedProcedure
     .input(
       z.object({
@@ -567,24 +568,54 @@ export const simplicateRouter = createTRPCRouter({
       })
     )
     .query(async ({ ctx, input }) => {
-      const entries = await ctx.db.revenueEntry.findMany({
-        where: {
-          id: { in: input.entryIds },
-          userId: ctx.userId,
-        },
-        select: {
-          id: true,
-          simplicateHoursId: true,
-          simplicateSyncedAt: true,
-          simplicateStatus: true,
-        },
-      });
+      const [entries, mappings, connection] = await Promise.all([
+        ctx.db.revenueEntry.findMany({
+          where: {
+            id: { in: input.entryIds },
+            userId: ctx.userId,
+          },
+          select: {
+            id: true,
+            client: true,
+            serviceId: true,
+            service: {
+              select: {
+                name: true,
+                simplicateProjectId: true,
+                simplicateServiceId: true,
+                simplicateHourTypeId: true,
+              },
+            },
+            simplicateHoursId: true,
+            simplicateSyncedAt: true,
+            simplicateStatus: true,
+          },
+        }),
+        ctx.db.simplicateMapping.findMany({
+          where: { userId: ctx.userId, mappingType: 'project' },
+        }),
+        ctx.db.simplicateConnection.findUnique({
+          where: { userId: ctx.userId },
+          select: { hoursTypeId: true },
+        }),
+      ]);
 
-      return entries.map((e) => ({
-        entryId: e.id,
-        synced: !!e.simplicateHoursId,
-        syncedAt: e.simplicateSyncedAt,
-        status: e.simplicateStatus,
-      }));
+      const legacy = new Map<string, LegacyProjectMapping>(
+        mappings.map((m) => [
+          m.notionValue,
+          { projectId: m.simplicateId, serviceId: m.simplicateServiceId },
+        ])
+      );
+
+      return entries.map((e) => {
+        const resolved = resolveSimplicateTarget(e, legacy, connection?.hoursTypeId ?? null);
+        return {
+          entryId: e.id,
+          synced: !!e.simplicateHoursId,
+          syncedAt: e.simplicateSyncedAt,
+          status: e.simplicateStatus,
+          mappingError: resolved.ok ? null : resolved.error,
+        };
+      });
     }),
 });

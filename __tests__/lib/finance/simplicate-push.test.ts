@@ -27,6 +27,13 @@ type Row = {
   description: string | null;
   billable: boolean;
   startTime: Date | null;
+  serviceId: string | null;
+  service: {
+    name: string;
+    simplicateProjectId: string | null;
+    simplicateServiceId: string | null;
+    simplicateHourTypeId: string | null;
+  } | null;
   invoiceDate: Date | null;
   simplicateHoursId: string | null;
   simplicateSyncedAt: Date | null;
@@ -44,6 +51,8 @@ const makeRow = (overrides: Partial<Row>): Row => ({
   description: 'work',
   billable: true,
   startTime: new Date('2026-03-31T09:00:00Z'),
+  serviceId: null,
+  service: null,
   invoiceDate: null,
   simplicateHoursId: null,
   simplicateSyncedAt: null,
@@ -51,7 +60,7 @@ const makeRow = (overrides: Partial<Row>): Row => ({
   ...overrides,
 });
 
-function setup(rows: Row[]) {
+function setup(rows: Row[], connection: { hoursTypeId: string | null } = { hoursTypeId: 'ht' }) {
   const store = new Map(rows.map((r) => [r.id, { ...r }]));
   const db = {
     simplicateConnection: {
@@ -60,7 +69,7 @@ function setup(rows: Row[]) {
         apiKey: 'k',
         apiSecret: 's',
         employeeId: 'emp',
-        hoursTypeId: 'ht',
+        hoursTypeId: connection.hoursTypeId,
       }),
     },
     simplicateMapping: {
@@ -87,12 +96,13 @@ function setup(rows: Row[]) {
     db,
     session: makeSession(),
   });
+  const syncStatus = (entryIds: string[]) => caller.syncStatus({ entryIds });
   const push = async (entryIds: string[]) => {
     const pending = caller.push({ entryIds });
     await vi.runAllTimersAsync();
     return pending;
   };
-  return { store, push };
+  return { store, push, syncStatus };
 }
 
 describe('simplicate.push', () => {
@@ -178,5 +188,153 @@ describe('simplicate.push', () => {
     expect(res.summary.failed).toBe(1);
     expect(client.postMileage).not.toHaveBeenCalled();
     expect(store.get('e1')).toMatchObject({ simplicateHoursId: null, simplicateStatus: 'failed' });
+  });
+
+  describe('service mapping', () => {
+    const mappedService = {
+      name: 'Support',
+      simplicateProjectId: 'p-svc',
+      simplicateServiceId: 'sv-svc',
+      simplicateHourTypeId: 'ht-svc',
+    };
+
+    it('posts to the project, service and hour type of the entry service', async () => {
+      client.postHours.mockResolvedValue('h-1');
+      const { push } = setup([
+        makeRow({ client: 'Other', serviceId: 's1', service: mappedService }),
+      ]);
+
+      const res = await push(['e1']);
+
+      expect(res.summary.success).toBe(1);
+      expect(client.postHours).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: 'p-svc',
+          projectservice_id: 'sv-svc',
+          type_id: 'ht-svc',
+        })
+      );
+    });
+
+    it('falls back to the connection hour type when the service has none', async () => {
+      client.postHours.mockResolvedValue('h-1');
+      const { push } = setup([
+        makeRow({
+          serviceId: 's1',
+          service: { ...mappedService, simplicateHourTypeId: null },
+        }),
+      ]);
+
+      await push(['e1']);
+
+      expect(client.postHours).toHaveBeenCalledWith(expect.objectContaining({ type_id: 'ht' }));
+    });
+
+    it('looks a service up by date only when the service has none mapped', async () => {
+      client.findServiceForDate.mockResolvedValue({ id: 'sv-found' });
+      client.postHours.mockResolvedValue('h-1');
+      const { push } = setup([
+        makeRow({
+          serviceId: 's1',
+          service: { ...mappedService, simplicateServiceId: null },
+        }),
+      ]);
+
+      await push(['e1']);
+
+      expect(client.findServiceForDate).toHaveBeenCalledWith('p-svc', '2026-03-31');
+      expect(client.postHours).toHaveBeenCalledWith(
+        expect.objectContaining({ projectservice_id: 'sv-found' })
+      );
+    });
+
+    it('does not look anything up when the service is mapped', async () => {
+      client.postHours.mockResolvedValue('h-1');
+      const { push } = setup([makeRow({ serviceId: 's1', service: mappedService })]);
+      await push(['e1']);
+      expect(client.findServiceForDate).not.toHaveBeenCalled();
+    });
+
+    it('fails an entry whose service has no Simplicate project, without posting', async () => {
+      const { push } = setup([
+        makeRow({
+          serviceId: 's1',
+          service: { ...mappedService, simplicateProjectId: null },
+        }),
+      ]);
+
+      const res = await push(['e1']);
+
+      expect(res.results[0]).toMatchObject({ success: false });
+      expect(res.results[0].error).toMatch(/Service "Support" has no Simplicate project/);
+      expect(client.postHours).not.toHaveBeenCalled();
+    });
+
+    it('fails an hours entry when neither the service nor the connection has an hour type', async () => {
+      const { push } = setup(
+        [makeRow({ serviceId: 's1', service: { ...mappedService, simplicateHourTypeId: null } })],
+        { hoursTypeId: null }
+      );
+
+      const res = await push(['e1']);
+
+      expect(res.results[0].error).toMatch(/Hours type not configured/);
+      expect(client.postHours).not.toHaveBeenCalled();
+    });
+
+    it('pushes kilometres without hours as mileage even when the type is not Kilometers', async () => {
+      client.postMileage.mockResolvedValue('m-1');
+      const { push } = setup(
+        [
+          makeRow({
+            type: 'Uren',
+            hours: null,
+            minutes: null,
+            kilometers: 30,
+            serviceId: 's1',
+            service: mappedService,
+          }),
+        ],
+        { hoursTypeId: null }
+      );
+
+      const res = await push(['e1']);
+
+      expect(res.summary.success).toBe(1);
+      expect(client.postHours).not.toHaveBeenCalled();
+      expect(client.postMileage).toHaveBeenCalledWith(
+        expect.objectContaining({ project_id: 'p-svc', projectservice_id: 'sv-svc', mileage: 30 })
+      );
+    });
+
+    it('still uses the per-client mapping for entries without a service', async () => {
+      client.postHours.mockResolvedValue('h-1');
+      const { push } = setup([makeRow({ client: 'Acme' })]);
+
+      await push(['e1']);
+
+      expect(client.postHours).toHaveBeenCalledWith(
+        expect.objectContaining({ project_id: 'proj', projectservice_id: 'svc', type_id: 'ht' })
+      );
+    });
+
+    it('syncStatus flags entries that cannot be pushed before they are tried', async () => {
+      const { syncStatus } = setup([
+        makeRow({ id: 'ok', serviceId: 's1', service: mappedService }),
+        makeRow({
+          id: 'unmapped',
+          serviceId: 's2',
+          service: { ...mappedService, simplicateProjectId: null },
+        }),
+        makeRow({ id: 'legacy-missing', client: 'Nobody' }),
+      ]);
+
+      const status = await syncStatus(['ok', 'unmapped', 'legacy-missing']);
+      const byId = Object.fromEntries(status.map((s) => [s.entryId, s.mappingError]));
+
+      expect(byId.ok).toBeNull();
+      expect(byId.unmapped).toMatch(/no Simplicate project/);
+      expect(byId['legacy-missing']).toMatch(/No project mapping found for client: Nobody/);
+    });
   });
 });
