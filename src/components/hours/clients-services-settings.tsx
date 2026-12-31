@@ -52,7 +52,10 @@ function SimplicateTarget({ service, isConnected }: { service: ServiceRow; isCon
 
   if (!projectId) {
     return (
-      <Badge variant="outline" className="text-warning border-warning/30">
+      <Badge
+        variant="outline"
+        className="text-warning border-warning/30 max-w-full whitespace-normal"
+      >
         <AlertTriangle aria-hidden="true" /> Not mapped to Simplicate
       </Badge>
     );

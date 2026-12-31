@@ -22,7 +22,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-muted h-9 w-fit rounded-lg p-[3px]',
+        default: 'bg-muted h-11 w-fit rounded-lg p-[3px] sm:h-9',
         line: 'h-10 w-full justify-start gap-4 rounded-none border-b bg-transparent p-0',
       },
     },

@@ -32,6 +32,16 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: ALLOWED_STATE },
     },
     {
+      name: 'mobile',
+      testMatch: 'mobile.spec.ts',
+      dependencies: ['setup'],
+      use: {
+        ...devices['Galaxy S24'],
+        viewport: { width: 360, height: 780 },
+        storageState: ALLOWED_STATE,
+      },
+    },
+    {
       name: 'signed-out',
       testMatch: ['signed-out.spec.ts', 'wrong-account.spec.ts'],
       dependencies: ['setup'],

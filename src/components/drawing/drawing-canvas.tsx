@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import Link from 'next/link';
 import { useTheme } from 'next-themes';
 import { ExcalidrawWrapper } from './excalidraw-wrapper';
 import { useTRPC } from '@/trpc/client';
 import { useMutation } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Loader2, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 
 interface DrawingCanvasProps {
   drawingId: string;
+  title: string;
   initialElements: unknown[];
   initialAppState?: Record<string, unknown> | null;
   initialFiles?: Record<string, { mimeType: string; dataUrl: string }>;
@@ -21,6 +23,7 @@ interface DrawingCanvasProps {
 
 export function DrawingCanvas({
   drawingId,
+  title,
   initialElements,
   initialAppState,
   initialFiles,
@@ -122,9 +125,16 @@ export function DrawingCanvas({
     ? (items: any) => onLibraryChange(items as unknown[])
     : undefined;
 
+  // Save lives in the header so it never covers Excalidraw's toolbar on a phone
   return (
-    <div className="relative h-full w-full">
-      <div className="absolute right-4 top-4 z-10">
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b px-4 py-2 md:gap-4">
+        <Button asChild variant="ghost" size="icon" className="size-11 shrink-0 md:size-9">
+          <Link href="/drawings" aria-label="Back to drawings">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
         <Button onClick={handleSave} disabled={isSaving || !excalidrawAPI} size="sm">
           {isSaving ? (
             <>
@@ -140,19 +150,21 @@ export function DrawingCanvas({
         </Button>
       </div>
 
-      <ExcalidrawWrapper
-        excalidrawAPI={setExcalidrawAPI}
-        theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
-        initialData={
-          {
-            elements: initialElements,
-            appState: cleanAppState,
-            files: initialBinaryFiles,
-            libraryItems: libraryItems,
-          } as any
-        }
-        onLibraryChange={handleLibraryChange}
-      />
+      <div className="min-h-0 flex-1">
+        <ExcalidrawWrapper
+          excalidrawAPI={setExcalidrawAPI}
+          theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
+          initialData={
+            {
+              elements: initialElements,
+              appState: cleanAppState,
+              files: initialBinaryFiles,
+              libraryItems: libraryItems,
+            } as any
+          }
+          onLibraryChange={handleLibraryChange}
+        />
+      </div>
     </div>
   );
 }

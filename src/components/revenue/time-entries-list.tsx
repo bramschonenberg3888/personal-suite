@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FilterCard } from '@/components/layout/filter-card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -368,144 +369,142 @@ export function TimeEntriesList() {
   return (
     <div className="space-y-6">
       {/* Filters */}
-      <Card>
-        <CardContent className="flex flex-wrap items-end justify-between gap-4 pt-6">
-          <div className="flex flex-wrap gap-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Year</label>
-              <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {dateFilters.years.map((year) => (
-                    <SelectItem key={year} value={year.toString()}>
-                      {year}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Quarter</label>
-              <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {dateFilters.quarters.map((q) => (
-                    <SelectItem key={q} value={q}>
-                      {q}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Month</label>
-              <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="w-36">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {dateFilters.months.map((m) => (
-                    <SelectItem key={m} value={m.toString()}>
-                      {monthNames[m - 1]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Week</label>
-              <Select value={selectedWeek} onValueChange={setSelectedWeek}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {dateFilters.weeks.map((w) => (
-                    <SelectItem key={w} value={w.toString()}>
-                      Week {w}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {filterOptions && filterOptions.clients.length > 0 && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">Client</label>
-                <Select value={selectedClient} onValueChange={setSelectedClient}>
-                  <SelectTrigger className="w-40">
-                    <SelectValue placeholder="All" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    {filterOptions.clients.map((client) => (
-                      <SelectItem key={client} value={client}>
-                        {client}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {filterOptions && filterOptions.types.length > 0 && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">Type</label>
-                <Select value={selectedType} onValueChange={setSelectedType}>
-                  <SelectTrigger className="w-36">
-                    <SelectValue placeholder="All" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All</SelectItem>
-                    {filterOptions.types.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {type}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Sync Status</label>
-              <Select value={selectedSyncStatus} onValueChange={setSelectedSyncStatus}>
-                <SelectTrigger className="w-36">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="synced">Synced</SelectItem>
-                  <SelectItem value="ready">Ready</SelectItem>
-                  <SelectItem value="failed">Failed</SelectItem>
-                  <SelectItem value="incomplete">Incomplete</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+      <FilterCard active={hasFilters}>
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:gap-4 max-sm:[&>div>*]:w-full">
+          <div>
+            <label className="mb-1 block text-sm font-medium">Year</label>
+            <Select value={selectedYear} onValueChange={setSelectedYear}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {dateFilters.years.map((year) => (
+                  <SelectItem key={year} value={year.toString()}>
+                    {year}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="mr-1 h-4 w-4" />
-              Clear filters
-            </Button>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Quarter</label>
+            <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {dateFilters.quarters.map((q) => (
+                  <SelectItem key={q} value={q}>
+                    {q}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Month</label>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger className="w-36">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {dateFilters.months.map((m) => (
+                  <SelectItem key={m} value={m.toString()}>
+                    {monthNames[m - 1]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Week</label>
+            <Select value={selectedWeek} onValueChange={setSelectedWeek}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {dateFilters.weeks.map((w) => (
+                  <SelectItem key={w} value={w.toString()}>
+                    Week {w}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {filterOptions && filterOptions.clients.length > 0 && (
+            <div>
+              <label className="mb-1 block text-sm font-medium">Client</label>
+              <Select value={selectedClient} onValueChange={setSelectedClient}>
+                <SelectTrigger className="w-40">
+                  <SelectValue placeholder="All" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {filterOptions.clients.map((client) => (
+                    <SelectItem key={client} value={client}>
+                      {client}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
-        </CardContent>
-      </Card>
+
+          {filterOptions && filterOptions.types.length > 0 && (
+            <div>
+              <label className="mb-1 block text-sm font-medium">Type</label>
+              <Select value={selectedType} onValueChange={setSelectedType}>
+                <SelectTrigger className="w-36">
+                  <SelectValue placeholder="All" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  {filterOptions.types.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {type}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Sync Status</label>
+            <Select value={selectedSyncStatus} onValueChange={setSelectedSyncStatus}>
+              <SelectTrigger className="w-36">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="synced">Synced</SelectItem>
+                <SelectItem value="ready">Ready</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="incomplete">Incomplete</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            <X className="mr-1 h-4 w-4" />
+            Clear filters
+          </Button>
+        )}
+      </FilterCard>
 
       <Card>
         <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div className="flex items-center gap-4">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <CardTitle className="flex items-center gap-2">
                 <Clock className="h-5 w-5" />
                 Time Entries
@@ -530,7 +529,7 @@ export function TimeEntriesList() {
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               {isConnected && hasEmployeeId && selectedEntries.size > 0 && (
                 <Button onClick={handlePush} disabled={pushMutation.isPending} size="sm">
                   {pushMutation.isPending ? (
@@ -633,26 +632,31 @@ export function TimeEntriesList() {
                     <TableRow>
                       {isConnected && hasEmployeeId && (
                         <TableHead className="w-12">
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 rounded border"
-                            checked={
-                              pushableEntries.length > 0 &&
-                              selectedEntries.size === pushableEntries.length
-                            }
-                            onChange={toggleAll}
-                            disabled={pushableEntries.length === 0}
-                          />
+                          <label className="-m-2 flex min-h-11 items-center justify-center p-2 sm:min-h-0">
+                            <input
+                              type="checkbox"
+                              className="size-5 rounded border sm:size-4"
+                              aria-label="Select all entries that can be pushed"
+                              checked={
+                                pushableEntries.length > 0 &&
+                                selectedEntries.size === pushableEntries.length
+                              }
+                              onChange={toggleAll}
+                              disabled={pushableEntries.length === 0}
+                            />
+                          </label>
                         </TableHead>
                       )}
                       <TableHead>Date</TableHead>
-                      <TableHead>Client</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead className="text-right">Hours</TableHead>
-                      <TableHead className="text-right">Km</TableHead>
-                      <TableHead className="text-right">Revenue</TableHead>
-                      <TableHead className="w-36">Simplicate Status</TableHead>
+                      <TableHead className="hidden sm:table-cell">Client</TableHead>
+                      <TableHead className="hidden sm:table-cell">Type</TableHead>
+                      <TableHead className="hidden w-full sm:table-cell">Description</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Hours</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Km</TableHead>
+                      <TableHead className="hidden text-right sm:table-cell">Revenue</TableHead>
+                      <TableHead className="sm:w-36">
+                        Simplicate<span className="hidden sm:inline"> Status</span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   {[...entriesByYear.entries()].map(([year, yearEntries]) => {
@@ -670,8 +674,8 @@ export function TimeEntriesList() {
                           className="bg-muted/50 cursor-pointer hover:bg-muted"
                           onClick={() => toggleYearCollapse(year)}
                         >
-                          <TableCell colSpan={colSpan}>
-                            <div className="flex items-center gap-3">
+                          <TableCell colSpan={colSpan} className="whitespace-normal">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               {isCollapsed ? (
                                 <ChevronRight className="h-4 w-4" />
                               ) : (
@@ -722,38 +726,57 @@ export function TimeEntriesList() {
                               <TableRow key={entry.id}>
                                 {isConnected && hasEmployeeId && (
                                   <TableCell>
-                                    <input
-                                      type="checkbox"
-                                      className="h-4 w-4 rounded border"
-                                      checked={selectedEntries.has(entry.id)}
-                                      onChange={() => toggleEntry(entry.id)}
-                                      disabled={!canPush}
-                                    />
+                                    <label className="-m-2 flex min-h-11 items-center justify-center p-2 sm:min-h-0">
+                                      <input
+                                        type="checkbox"
+                                        className="size-5 rounded border sm:size-4"
+                                        aria-label={`Select entry of ${formatDate(entry.startTime)}`}
+                                        checked={selectedEntries.has(entry.id)}
+                                        onChange={() => toggleEntry(entry.id)}
+                                        disabled={!canPush}
+                                      />
+                                    </label>
                                   </TableCell>
                                 )}
-                                <TableCell className="whitespace-nowrap">
-                                  {formatDate(entry.startTime)}
+                                <TableCell className="whitespace-normal sm:whitespace-nowrap">
+                                  <span className="whitespace-nowrap">
+                                    {formatDate(entry.startTime)}
+                                  </span>
+                                  <span className="text-muted-foreground block text-xs sm:hidden">
+                                    {[
+                                      entry.client ?? 'No client',
+                                      entry.type === 'Kilometers'
+                                        ? `${entry.kilometers ?? 0} km`
+                                        : formatHours(entry.hours),
+                                      formatCurrency(entry.revenue),
+                                    ]
+                                      .filter((part) => part !== '-')
+                                      .join(' · ')}
+                                  </span>
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="hidden sm:table-cell">
                                   {entry.client ?? (
                                     <span className="text-muted-foreground italic">No client</span>
                                   )}
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="hidden sm:table-cell">
                                   {entry.type ?? (
                                     <span className="text-muted-foreground italic">No type</span>
                                   )}
                                 </TableCell>
-                                <TableCell className="max-w-xs truncate">
+                                <TableCell
+                                  className="hidden w-full max-w-0 truncate sm:table-cell"
+                                  title={entry.description ?? undefined}
+                                >
                                   {entry.description}
                                 </TableCell>
-                                <TableCell className="text-right">
+                                <TableCell className="hidden text-right sm:table-cell">
                                   {formatHours(entry.hours)}
                                 </TableCell>
-                                <TableCell className="text-right">
+                                <TableCell className="hidden text-right sm:table-cell">
                                   {entry.kilometers ? `${entry.kilometers} km` : '-'}
                                 </TableCell>
-                                <TableCell className="text-right">
+                                <TableCell className="hidden text-right sm:table-cell">
                                   {formatCurrency(entry.revenue)}
                                 </TableCell>
                                 <TableCell>

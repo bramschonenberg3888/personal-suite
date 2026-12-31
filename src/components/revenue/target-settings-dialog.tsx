@@ -165,7 +165,7 @@ export function TargetSettingsDialog({ year, onYearChange }: TargetSettingsDialo
             />
           </div>
         </div>
-        <DialogFooter className="flex justify-between">
+        <DialogFooter className="flex-row justify-between">
           <div>
             {target && (
               <Button

@@ -136,7 +136,7 @@ export function BtwDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">BTW Aangifte</h2>
           <p className="text-muted-foreground text-sm">
@@ -157,42 +157,42 @@ export function BtwDashboard() {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+        <Card className="gap-2">
+          <CardHeader>
             <CardTitle className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
               Omzet incl. BTW
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{formatEur(totals.revenueInclVat)}</p>
+            <p className="text-lg font-semibold sm:text-2xl">{formatEur(totals.revenueInclVat)}</p>
             <p className="text-muted-foreground mt-1 text-xs">
               excl. BTW: {formatEur(totals.revenueExclVat)}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="gap-2">
+          <CardHeader>
             <CardTitle className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
               BTW omzet (1a)
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{formatEur(totals.btw1a)}</p>
+            <p className="text-lg font-semibold sm:text-2xl">{formatEur(totals.btw1a)}</p>
             <p className="text-muted-foreground mt-1 text-xs">
               {totals.section4aVat > 0 && `+ 4a: ${formatEur(totals.section4aVat)}`}
               {totals.section4aVat === 0 && 'Af te dragen aan Belastingdienst'}
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="gap-2">
+          <CardHeader>
             <CardTitle className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
               Voorbelasting (5b)
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{formatEur(totals.voorbelasting5b)}</p>
+            <p className="text-lg font-semibold sm:text-2xl">{formatEur(totals.voorbelasting5b)}</p>
             <p className="text-muted-foreground mt-1 text-xs">
               {totals.section4aVat > 0
                 ? `incl. 4a: ${formatEur(totals.section4aVat)}`
@@ -200,14 +200,14 @@ export function BtwDashboard() {
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="pb-2">
+        <Card className="gap-2">
+          <CardHeader>
             <CardTitle className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
               Netto te betalen
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{formatEur(totals.teBetalen)}</p>
+            <p className="text-lg font-semibold sm:text-2xl">{formatEur(totals.teBetalen)}</p>
             <p className="text-muted-foreground mt-1 text-xs">
               {totals.teBetalen < 0 ? 'BTW teruggaaf' : 'BTW afdragen'}
             </p>
@@ -220,56 +220,90 @@ export function BtwDashboard() {
           <CardTitle className="text-base">Kwartaaloverzicht {year}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Kwartaal</TableHead>
-                <TableHead className="text-right">Omzet excl. BTW</TableHead>
-                <TableHead className="text-right">BTW 1a</TableHead>
-                <TableHead className="text-right">Omzet incl. BTW</TableHead>
-                <TableHead className="text-right">BTW 4a</TableHead>
-                <TableHead className="text-right">Voorbelasting (5b)</TableHead>
-                <TableHead className="text-right">Te betalen</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {quarterData.map(
-                ({
-                  q,
-                  label,
-                  revenueExclVat,
-                  btw1a,
-                  revenueInclVat,
-                  section4aVat,
-                  voorbelasting5b,
-                  teBetalen,
-                }) => (
-                  <TableRow key={q}>
-                    <TableCell className="font-medium">{label}</TableCell>
-                    <TableCell className="text-right">{formatEur(revenueExclVat)}</TableCell>
-                    <TableCell className="text-right">{formatEur(btw1a)}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatEur(revenueInclVat)}
-                    </TableCell>
-                    <TableCell className="text-right">{formatEur(section4aVat)}</TableCell>
-                    <TableCell className="text-right">{formatEur(voorbelasting5b)}</TableCell>
-                    <TableCell className="text-right font-medium">{formatEur(teBetalen)}</TableCell>
-                  </TableRow>
-                )
-              )}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell>Totaal {year}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.revenueExclVat)}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.btw1a)}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.revenueInclVat)}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.section4aVat)}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.voorbelasting5b)}</TableCell>
-                <TableCell className="text-right">{formatEur(totals.teBetalen)}</TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+          <ul className="divide-y border-t sm:hidden">
+            {[...quarterData, { ...totals, q: 'total', label: `Totaal ${year}` }].map((row) => (
+              <li
+                key={row.q}
+                className={`space-y-1 px-4 py-3 text-sm ${row.q === 'total' ? 'bg-muted/50' : ''}`}
+              >
+                <p className="font-medium">{row.label}</p>
+                <dl className="space-y-0.5">
+                  {(
+                    [
+                      ['Omzet excl. BTW', row.revenueExclVat],
+                      ['BTW 1a', row.btw1a],
+                      ['Omzet incl. BTW', row.revenueInclVat],
+                      ['BTW 4a', row.section4aVat],
+                      ['Voorbelasting (5b)', row.voorbelasting5b],
+                    ] as const
+                  ).map(([term, amount]) => (
+                    <div key={term} className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">{term}</dt>
+                      <dd>{formatEur(amount)}</dd>
+                    </div>
+                  ))}
+                  <div className="flex justify-between gap-4 font-semibold">
+                    <dt>Te betalen</dt>
+                    <dd>{formatEur(row.teBetalen)}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Kwartaal</TableHead>
+                  <TableHead className="text-right">Omzet excl. BTW</TableHead>
+                  <TableHead className="text-right">BTW 1a</TableHead>
+                  <TableHead className="text-right">Omzet incl. BTW</TableHead>
+                  <TableHead className="text-right">BTW 4a</TableHead>
+                  <TableHead className="text-right">Voorbelasting (5b)</TableHead>
+                  <TableHead className="text-right">Te betalen</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {quarterData.map(
+                  ({
+                    q,
+                    label,
+                    revenueExclVat,
+                    btw1a,
+                    revenueInclVat,
+                    section4aVat,
+                    voorbelasting5b,
+                    teBetalen,
+                  }) => (
+                    <TableRow key={q}>
+                      <TableCell className="font-medium">{label}</TableCell>
+                      <TableCell className="text-right">{formatEur(revenueExclVat)}</TableCell>
+                      <TableCell className="text-right">{formatEur(btw1a)}</TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatEur(revenueInclVat)}
+                      </TableCell>
+                      <TableCell className="text-right">{formatEur(section4aVat)}</TableCell>
+                      <TableCell className="text-right">{formatEur(voorbelasting5b)}</TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatEur(teBetalen)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                )}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell>Totaal {year}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.revenueExclVat)}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.btw1a)}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.revenueInclVat)}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.section4aVat)}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.voorbelasting5b)}</TableCell>
+                  <TableCell className="text-right">{formatEur(totals.teBetalen)}</TableCell>
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </div>
         </CardContent>
       </Card>
     </div>

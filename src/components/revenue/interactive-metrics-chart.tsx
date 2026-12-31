@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -27,6 +28,8 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useTRPC } from '@/trpc/client';
 import { useQuery } from '@tanstack/react-query';
 import { usePersistedState } from '@/hooks/use-persisted-state';
@@ -133,6 +136,8 @@ export function InteractiveMetricsChart({
     'month'
   );
   const [cumulative, setCumulative] = usePersistedState('finance.revenue.chart.cumulative', false);
+  const [showOptions, setShowOptions] = useState(false);
+  const optionsId = useId();
   const [movingAverage, setMovingAverage] = usePersistedState<MovingAverage>(
     'finance.revenue.chart.movingAverage',
     0
@@ -778,10 +783,31 @@ export function InteractiveMetricsChart({
               </SelectContent>
             </Select>
           </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 sm:hidden"
+            aria-expanded={showOptions}
+            aria-controls={optionsId}
+            onClick={() => setShowOptions((v) => !v)}
+          >
+            Options
+            <ChevronDown
+              aria-hidden="true"
+              className={cn('transition-transform', showOptions && 'rotate-180')}
+            />
+          </Button>
         </div>
 
-        {/* Chart controls row 2 */}
-        <div className="flex flex-wrap items-center gap-6">
+        {/* Chart controls row 2: folded away on phones until asked for */}
+        <div
+          id={optionsId}
+          className={cn(
+            'flex-wrap items-center gap-x-6 gap-y-3 sm:flex',
+            showOptions ? 'flex' : 'hidden'
+          )}
+        >
           <div className="flex items-center gap-2">
             <Switch id="cumulative" checked={cumulative} onCheckedChange={setCumulative} />
             <Label htmlFor="cumulative" className="text-sm">

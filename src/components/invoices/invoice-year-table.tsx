@@ -45,7 +45,7 @@ export function InvoiceYearTable({
 
   return (
     <Card key={year}>
-      <CardContent className="pt-6">
+      <CardContent>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <h3 className="text-lg font-semibold">{year || 'Drafts'}</h3>
           <div className="flex flex-wrap items-center gap-6 text-sm">
@@ -90,10 +90,10 @@ export function InvoiceYearTable({
                 key={invoice.id}
                 className={invoice.status === 'void' ? 'text-muted-foreground' : undefined}
               >
-                <TableCell className="font-medium">
+                <TableCell className="relative font-medium">
                   <Link
                     href={`/finance/invoices/${invoice.id}`}
-                    className="underline-offset-4 hover:underline"
+                    className="underline-offset-4 after:absolute after:inset-0 hover:underline"
                   >
                     {invoice.number ?? 'Draft'}
                   </Link>

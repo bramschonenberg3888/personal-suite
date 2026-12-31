@@ -33,32 +33,34 @@ export function FinanceContent() {
         <div className="bg-muted h-10 w-full animate-pulse rounded-lg" />
       ) : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList>
+          <TabsList className="w-full sm:w-fit">
             <TabsTrigger value="revenue" className="gap-2">
-              <DollarSign className="h-4 w-4" />
+              <DollarSign aria-hidden="true" className="hidden h-4 w-4 sm:block" />
               Revenue
             </TabsTrigger>
             <TabsTrigger value="costs" className="gap-2">
-              <Receipt className="h-4 w-4" />
+              <Receipt aria-hidden="true" className="hidden h-4 w-4 sm:block" />
               Costs
             </TabsTrigger>
             <TabsTrigger value="btw" className="gap-2">
-              <FileText className="h-4 w-4" />
+              <FileText aria-hidden="true" className="hidden h-4 w-4 sm:block" />
               BTW
             </TabsTrigger>
             <TabsTrigger value="settings" className="gap-2">
-              <Settings className="h-4 w-4" />
+              <Settings aria-hidden="true" className="hidden h-4 w-4 sm:block" />
               Settings
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="revenue">
             <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
-              <TabsList variant="line">
+              <TabsList variant="line" className="gap-2 sm:gap-4">
                 <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
                 <TabsTrigger value="targets">Targets</TabsTrigger>
                 <TabsTrigger value="invoices">Invoices</TabsTrigger>
-                <TabsTrigger value="simplicate">Simplicate Sync</TabsTrigger>
+                <TabsTrigger value="simplicate">
+                  Simplicate<span className="hidden sm:inline"> Sync</span>
+                </TabsTrigger>
               </TabsList>
 
               <TabsContent value="dashboard">

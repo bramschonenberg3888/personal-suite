@@ -27,10 +27,10 @@ function formatCurrency(value: number): string {
 export function CostsKpiCards({ data, isLoading }: CostsKpiCardsProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[...Array(4)].map((_, i) => (
           <Card key={i}>
-            <CardContent className="pt-6">
+            <CardContent>
               <Skeleton className="h-4 w-24" />
               <Skeleton className="mt-2 h-8 w-32" />
             </CardContent>
@@ -68,13 +68,13 @@ export function CostsKpiCards({ data, isLoading }: CostsKpiCardsProps) {
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {kpis.map((kpi) => (
         <Card key={kpi.title}>
-          <CardContent className="pt-6">
+          <CardContent>
             <p className="text-muted-foreground text-sm">{kpi.title}</p>
-            <p className="mt-1 text-3xl font-semibold tracking-tight">{kpi.metric}</p>
-            <p className="text-muted-foreground mt-2 text-sm">{kpi.subtext}</p>
+            <p className="mt-1 text-xl font-semibold tracking-tight sm:text-3xl">{kpi.metric}</p>
+            <p className="text-muted-foreground mt-2 text-xs sm:text-sm">{kpi.subtext}</p>
           </CardContent>
         </Card>
       ))}

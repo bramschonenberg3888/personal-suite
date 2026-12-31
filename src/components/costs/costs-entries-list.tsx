@@ -212,7 +212,7 @@ export function CostsEntriesList({ filters }: { filters: CostFilters }) {
                     <TableHead className="w-full">Supplier</TableHead>
                     <TableHead className="hidden lg:table-cell">Category</TableHead>
                     <TableHead className="hidden lg:table-cell">VAT treatment</TableHead>
-                    <TableHead className="text-right">Excl. VAT</TableHead>
+                    <TableHead className="hidden text-right sm:table-cell">Excl. VAT</TableHead>
                     <TableHead className="hidden text-right lg:table-cell">VAT</TableHead>
                     <TableHead className="hidden text-right lg:table-cell">Incl. VAT</TableHead>
                     <TableHead>
@@ -264,7 +264,12 @@ export function CostsEntriesList({ filters }: { filters: CostFilters }) {
                               {formatDate(entry.invoiceDate)}
                             </TableCell>
                             <TableCell className="w-full max-w-0 space-y-1 whitespace-normal">
-                              <p className="font-medium break-words">{entry.name}</p>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <p className="font-medium break-words">{entry.name}</p>
+                                <span className="shrink-0 tabular-nums sm:hidden">
+                                  {formatCurrency(entry.amountExclVat)}
+                                </span>
+                              </div>
                               <p className="text-muted-foreground text-xs break-words lg:hidden">
                                 {[
                                   formatDate(entry.invoiceDate),
@@ -276,7 +281,7 @@ export function CostsEntriesList({ filters }: { filters: CostFilters }) {
                               </p>
                               {entry.description && (
                                 <p
-                                  className="text-muted-foreground truncate text-sm"
+                                  className="text-muted-foreground line-clamp-2 text-sm break-words lg:line-clamp-1"
                                   title={entry.description}
                                 >
                                   {entry.description}
@@ -294,7 +299,7 @@ export function CostsEntriesList({ filters }: { filters: CostFilters }) {
                                 <span className="text-muted-foreground">-</span>
                               )}
                             </TableCell>
-                            <TableCell className="text-right tabular-nums">
+                            <TableCell className="hidden text-right tabular-nums sm:table-cell">
                               {formatCurrency(entry.amountExclVat)}
                             </TableCell>
                             <TableCell className="hidden text-right tabular-nums lg:table-cell">

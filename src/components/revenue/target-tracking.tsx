@@ -138,7 +138,7 @@ export function TargetTracking() {
       {/* Header with Target Overview */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Target className="h-5 w-5" />
               Revenue Goals {selectedYear}
@@ -356,7 +356,7 @@ export function TargetTracking() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {/* Required Monthly Average */}
         <Card>
-          <CardContent className="flex items-center gap-4 pt-6">
+          <CardContent className="flex items-center gap-4">
             <div className="bg-muted rounded-full p-3">
               <Calendar className="text-muted-foreground h-5 w-5" />
             </div>
@@ -374,7 +374,7 @@ export function TargetTracking() {
 
         {/* Weekly Required */}
         <Card>
-          <CardContent className="flex items-center gap-4 pt-6">
+          <CardContent className="flex items-center gap-4">
             <div className="bg-muted rounded-full p-3">
               <Clock className="text-muted-foreground h-5 w-5" />
             </div>
@@ -390,7 +390,7 @@ export function TargetTracking() {
 
         {/* Projected Year-End */}
         <Card>
-          <CardContent className="flex items-center gap-4 pt-6">
+          <CardContent className="flex items-center gap-4">
             <div
               className={`rounded-full p-3 ${analytics.willMeetTarget ? 'bg-success/15' : 'bg-warning/15'}`}
             >
@@ -413,7 +413,7 @@ export function TargetTracking() {
 
         {/* Monthly Average Actual */}
         <Card>
-          <CardContent className="flex items-center gap-4 pt-6">
+          <CardContent className="flex items-center gap-4">
             <div className="bg-muted rounded-full p-3">
               <Award className="text-muted-foreground h-5 w-5" />
             </div>

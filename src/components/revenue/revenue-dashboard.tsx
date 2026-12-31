@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { X, Check } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { FilterCard } from '@/components/layout/filter-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -221,169 +221,165 @@ export function RevenueDashboard() {
       <h2 className="text-xl font-semibold">Revenue Overview</h2>
 
       {/* Filters */}
-      <Card>
-        <CardContent className="flex flex-wrap items-end justify-between gap-4 pt-6">
-          <div className="flex flex-wrap gap-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Year</label>
-              <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.years.map((year) => (
-                    <SelectItem key={year} value={year.toString()}>
-                      {year}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Quarter</label>
-              <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.quarters.map((q) => (
-                    <SelectItem key={q} value={q}>
-                      {q}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Month</label>
-              <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="w-36">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.months.map((m) => (
-                    <SelectItem key={m} value={m.toString()}>
-                      {monthNames[m - 1]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Week</label>
-              <Select value={selectedWeek} onValueChange={setSelectedWeek}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.weeks.map((w) => (
-                    <SelectItem key={w} value={w.toString()}>
-                      Week {w}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {filterOptions && filterOptions.clients.length > 0 && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">Clients</label>
-                <Popover open={clientsOpen} onOpenChange={setClientsOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-48 justify-start">
-                      {selectedClients.length > 0 ? (
-                        <span className="truncate">{selectedClients.length} selected</span>
-                      ) : (
-                        <span className="text-muted-foreground">All clients</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-48 p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Search clients..." />
-                      <CommandList>
-                        <CommandEmpty>No clients found.</CommandEmpty>
-                        <CommandGroup>
-                          {filterOptions.clients.map((client) => (
-                            <CommandItem key={client} onSelect={() => toggleClient(client)}>
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className={`flex h-4 w-4 items-center justify-center rounded border ${selectedClients.includes(client) ? 'border-primary bg-primary text-primary-foreground' : 'border-muted'}`}
-                                >
-                                  {selectedClients.includes(client) && (
-                                    <Check className="h-3 w-3" />
-                                  )}
-                                </div>
-                                <span className="truncate">{client}</span>
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Billable</label>
-              <Select value={selectedBillable} onValueChange={setSelectedBillable}>
-                <SelectTrigger className="w-44">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="billable">Billable only</SelectItem>
-                  <SelectItem value="non-billable">Non-billable only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">From</label>
-              <Input
-                type="date"
-                className="w-40"
-                value={dateRange.from?.toISOString().split('T')[0] ?? ''}
-                onChange={(e) =>
-                  setDateRange((prev) => ({
-                    ...prev,
-                    from: e.target.value ? new Date(e.target.value) : undefined,
-                  }))
-                }
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">To</label>
-              <Input
-                type="date"
-                className="w-40"
-                value={dateRange.to?.toISOString().split('T')[0] ?? ''}
-                onChange={(e) =>
-                  setDateRange((prev) => ({
-                    ...prev,
-                    to: e.target.value ? new Date(e.target.value) : undefined,
-                  }))
-                }
-              />
-            </div>
+      <FilterCard active={!!hasFilters}>
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:gap-4 max-sm:[&>div>*]:w-full">
+          <div>
+            <label className="mb-1 block text-sm font-medium">Year</label>
+            <Select value={selectedYear} onValueChange={setSelectedYear}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.years.map((year) => (
+                  <SelectItem key={year} value={year.toString()}>
+                    {year}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="mr-1 h-4 w-4" />
-              Clear filters
-            </Button>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Quarter</label>
+            <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.quarters.map((q) => (
+                  <SelectItem key={q} value={q}>
+                    {q}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Month</label>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger className="w-36">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.months.map((m) => (
+                  <SelectItem key={m} value={m.toString()}>
+                    {monthNames[m - 1]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Week</label>
+            <Select value={selectedWeek} onValueChange={setSelectedWeek}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.weeks.map((w) => (
+                  <SelectItem key={w} value={w.toString()}>
+                    Week {w}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {filterOptions && filterOptions.clients.length > 0 && (
+            <div>
+              <label className="mb-1 block text-sm font-medium">Clients</label>
+              <Popover open={clientsOpen} onOpenChange={setClientsOpen}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-48 justify-start">
+                    {selectedClients.length > 0 ? (
+                      <span className="truncate">{selectedClients.length} selected</span>
+                    ) : (
+                      <span className="text-muted-foreground">All clients</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search clients..." />
+                    <CommandList>
+                      <CommandEmpty>No clients found.</CommandEmpty>
+                      <CommandGroup>
+                        {filterOptions.clients.map((client) => (
+                          <CommandItem key={client} onSelect={() => toggleClient(client)}>
+                            <div className="flex items-center gap-2">
+                              <div
+                                className={`flex h-4 w-4 items-center justify-center rounded border ${selectedClients.includes(client) ? 'border-primary bg-primary text-primary-foreground' : 'border-muted'}`}
+                              >
+                                {selectedClients.includes(client) && <Check className="h-3 w-3" />}
+                              </div>
+                              <span className="truncate">{client}</span>
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
           )}
-        </CardContent>
-      </Card>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Billable</label>
+            <Select value={selectedBillable} onValueChange={setSelectedBillable}>
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="billable">Billable only</SelectItem>
+                <SelectItem value="non-billable">Non-billable only</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">From</label>
+            <Input
+              type="date"
+              className="w-40"
+              value={dateRange.from?.toISOString().split('T')[0] ?? ''}
+              onChange={(e) =>
+                setDateRange((prev) => ({
+                  ...prev,
+                  from: e.target.value ? new Date(e.target.value) : undefined,
+                }))
+              }
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium">To</label>
+            <Input
+              type="date"
+              className="w-40"
+              value={dateRange.to?.toISOString().split('T')[0] ?? ''}
+              onChange={(e) =>
+                setDateRange((prev) => ({
+                  ...prev,
+                  to: e.target.value ? new Date(e.target.value) : undefined,
+                }))
+              }
+            />
+          </div>
+        </div>
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            <X className="mr-1 h-4 w-4" />
+            Clear filters
+          </Button>
+        )}
+      </FilterCard>
 
       {/* Selected filters */}
       {selectedClients.length > 0 && (

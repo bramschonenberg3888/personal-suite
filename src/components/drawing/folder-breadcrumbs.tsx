@@ -25,7 +25,7 @@ export function FolderBreadcrumbs({ currentFolderId, onNavigate }: FolderBreadcr
       <Button
         variant="ghost"
         size="sm"
-        className="h-8 px-2"
+        className="h-11 px-2 md:h-8"
         onClick={() => onNavigate(null)}
         disabled={!currentFolderId}
       >
@@ -39,7 +39,7 @@ export function FolderBreadcrumbs({ currentFolderId, onNavigate }: FolderBreadcr
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 px-2"
+            className="h-11 px-2 md:h-8"
             onClick={() => onNavigate(segment.id)}
             disabled={index === path.length - 1}
           >

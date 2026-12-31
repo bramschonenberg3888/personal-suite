@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { AlertTriangle, Check, Plus, X } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { FilterCard } from '@/components/layout/filter-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -237,165 +237,163 @@ export function CostsDashboard() {
       )}
 
       {/* Filters */}
-      <Card>
-        <CardContent className="flex flex-wrap items-end justify-between gap-4 pt-6">
-          <div className="flex flex-wrap gap-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium">Year</label>
-              <Select value={selectedYear} onValueChange={setSelectedYear}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.years.map((year) => (
-                    <SelectItem key={year} value={year.toString()}>
-                      {year}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Quarter</label>
-              <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.quarters.map((q) => (
-                    <SelectItem key={q} value={q}>
-                      {q}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Month</label>
-              <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-                <SelectTrigger className="w-36">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.months.map((m) => (
-                    <SelectItem key={m} value={m.toString()}>
-                      {monthNames[m - 1]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">Week</label>
-              <Select value={selectedWeek} onValueChange={setSelectedWeek}>
-                <SelectTrigger className="w-28">
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  {periodFilters.weeks.map((w) => (
-                    <SelectItem key={w} value={w.toString()}>
-                      Week {w}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {filterOptions && filterOptions.vatSections.length > 0 && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">VAT treatment</label>
-                <Popover open={sectionsOpen} onOpenChange={setSectionsOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className="w-48 justify-start">
-                      {selectedSections.length > 0 ? (
-                        <span className="truncate">{selectedSections.length} selected</span>
-                      ) : (
-                        <span className="text-muted-foreground">All treatments</span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-48 p-0" align="start">
-                    <Command>
-                      <CommandInput placeholder="Search..." />
-                      <CommandList>
-                        <CommandEmpty>Nothing found.</CommandEmpty>
-                        <CommandGroup>
-                          {filterOptions.vatSections.map((section) => (
-                            <CommandItem key={section} onSelect={() => toggleSection(section)}>
-                              <div className="flex items-center gap-2">
-                                <div
-                                  className={`flex h-4 w-4 items-center justify-center rounded border ${selectedSections.includes(section) ? 'border-primary bg-primary text-primary-foreground' : 'border-muted'}`}
-                                >
-                                  {selectedSections.includes(section) && (
-                                    <Check className="h-3 w-3" />
-                                  )}
-                                </div>
-                                <span className="truncate">{vatSectionLabel(section)}</span>
-                              </div>
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1 block text-sm font-medium">From</label>
-              <Input
-                type="date"
-                className="w-40"
-                value={dateRange.from?.toISOString().split('T')[0] ?? ''}
-                onChange={(e) =>
-                  setDateRange((prev) => ({
-                    ...prev,
-                    from: e.target.value ? new Date(e.target.value) : undefined,
-                  }))
-                }
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">To</label>
-              <Input
-                type="date"
-                className="w-40"
-                value={dateRange.to?.toISOString().split('T')[0] ?? ''}
-                onChange={(e) =>
-                  setDateRange((prev) => ({
-                    ...prev,
-                    to: e.target.value ? new Date(e.target.value) : undefined,
-                  }))
-                }
-              />
-            </div>
-            {(attentionCount > 0 || onlyAttention) && (
-              <Button
-                variant={onlyAttention ? 'default' : 'outline'}
-                aria-pressed={onlyAttention}
-                onClick={toggleAttention}
-                className="self-end"
-              >
-                <AlertTriangle /> Needs attention ({attentionCount})
-              </Button>
-            )}
+      <FilterCard active={!!hasFilters}>
+        <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:gap-4 max-sm:[&>div>*]:w-full">
+          <div>
+            <label className="mb-1 block text-sm font-medium">Year</label>
+            <Select value={selectedYear} onValueChange={setSelectedYear}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.years.map((year) => (
+                  <SelectItem key={year} value={year.toString()}>
+                    {year}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="mr-1 h-4 w-4" />
-              Clear filters
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Quarter</label>
+            <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.quarters.map((q) => (
+                  <SelectItem key={q} value={q}>
+                    {q}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Month</label>
+            <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+              <SelectTrigger className="w-36">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.months.map((m) => (
+                  <SelectItem key={m} value={m.toString()}>
+                    {monthNames[m - 1]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">Week</label>
+            <Select value={selectedWeek} onValueChange={setSelectedWeek}>
+              <SelectTrigger className="w-28">
+                <SelectValue placeholder="All" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                {periodFilters.weeks.map((w) => (
+                  <SelectItem key={w} value={w.toString()}>
+                    Week {w}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {filterOptions && filterOptions.vatSections.length > 0 && (
+            <div>
+              <label className="mb-1 block text-sm font-medium">VAT treatment</label>
+              <Popover open={sectionsOpen} onOpenChange={setSectionsOpen}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-48 justify-start">
+                    {selectedSections.length > 0 ? (
+                      <span className="truncate">{selectedSections.length} selected</span>
+                    ) : (
+                      <span className="text-muted-foreground">All treatments</span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-48 p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search..." />
+                    <CommandList>
+                      <CommandEmpty>Nothing found.</CommandEmpty>
+                      <CommandGroup>
+                        {filterOptions.vatSections.map((section) => (
+                          <CommandItem key={section} onSelect={() => toggleSection(section)}>
+                            <div className="flex items-center gap-2">
+                              <div
+                                className={`flex h-4 w-4 items-center justify-center rounded border ${selectedSections.includes(section) ? 'border-primary bg-primary text-primary-foreground' : 'border-muted'}`}
+                              >
+                                {selectedSections.includes(section) && (
+                                  <Check className="h-3 w-3" />
+                                )}
+                              </div>
+                              <span className="truncate">{vatSectionLabel(section)}</span>
+                            </div>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-sm font-medium">From</label>
+            <Input
+              type="date"
+              className="w-40"
+              value={dateRange.from?.toISOString().split('T')[0] ?? ''}
+              onChange={(e) =>
+                setDateRange((prev) => ({
+                  ...prev,
+                  from: e.target.value ? new Date(e.target.value) : undefined,
+                }))
+              }
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-sm font-medium">To</label>
+            <Input
+              type="date"
+              className="w-40"
+              value={dateRange.to?.toISOString().split('T')[0] ?? ''}
+              onChange={(e) =>
+                setDateRange((prev) => ({
+                  ...prev,
+                  to: e.target.value ? new Date(e.target.value) : undefined,
+                }))
+              }
+            />
+          </div>
+          {(attentionCount > 0 || onlyAttention) && (
+            <Button
+              variant={onlyAttention ? 'default' : 'outline'}
+              aria-pressed={onlyAttention}
+              onClick={toggleAttention}
+              className="self-end max-sm:col-span-2"
+            >
+              <AlertTriangle /> Needs attention ({attentionCount})
             </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            <X className="mr-1 h-4 w-4" />
+            Clear filters
+          </Button>
+        )}
+      </FilterCard>
 
       {/* Selected filters */}
       {selectedSections.length > 0 && (

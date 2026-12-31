@@ -1,7 +1,6 @@
 'use client';
 
 import { use } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTRPC } from '@/trpc/client';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -115,25 +114,16 @@ export default function DrawingEditorPage({ params }: DrawingEditorPageProps) {
     : undefined;
 
   return (
-    <div className="flex h-full flex-col -m-4 md:-m-6">
-      <div className="flex items-center gap-4 border-b px-4 py-2">
-        <Link href="/drawings">
-          <Button variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <h1 className="text-lg font-semibold">{drawing.name}</h1>
-      </div>
-      <div className="flex-1" style={{ height: 'calc(100vh - 120px)' }}>
-        <DrawingCanvas
-          drawingId={drawing.id}
-          initialElements={(drawing.elements ?? []) as DrawingElements}
-          initialAppState={drawing.appState as Record<string, unknown> | null}
-          initialFiles={initialFiles}
-          libraryItems={allLibraryItems}
-          onLibraryChange={handleLibraryChange}
-        />
-      </div>
+    <div className="-m-4 h-[calc(100%+2rem)] md:-m-6 md:h-[calc(100%+3rem)]">
+      <DrawingCanvas
+        drawingId={drawing.id}
+        title={drawing.name}
+        initialElements={(drawing.elements ?? []) as DrawingElements}
+        initialAppState={drawing.appState as Record<string, unknown> | null}
+        initialFiles={initialFiles}
+        libraryItems={allLibraryItems}
+        onLibraryChange={handleLibraryChange}
+      />
     </div>
   );
 }

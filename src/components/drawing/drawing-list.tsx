@@ -318,19 +318,19 @@ export function DrawingList() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[50%]">
+                <TableHead className="w-full sm:w-[50%]">
                   <button
                     onClick={() => handleSort('name')}
-                    className="flex items-center hover:text-foreground transition-colors"
+                    className="flex min-h-11 items-center hover:text-foreground transition-colors md:min-h-0"
                   >
                     Name
                     {getSortIcon('name')}
                   </button>
                 </TableHead>
-                <TableHead>
+                <TableHead className="hidden sm:table-cell">
                   <button
                     onClick={() => handleSort('updatedAt')}
-                    className="flex items-center hover:text-foreground transition-colors"
+                    className="flex min-h-11 items-center hover:text-foreground transition-colors md:min-h-0"
                   >
                     Modified
                     {getSortIcon('updatedAt')}
@@ -352,17 +352,22 @@ export function DrawingList() {
                     }
                   }}
                 >
-                  <TableCell>
+                  <TableCell className="whitespace-normal">
                     <div className="flex items-center gap-3">
                       {item.type === 'folder' ? (
-                        <Folder className="h-5 w-5 text-muted-foreground" />
+                        <Folder className="h-5 w-5 shrink-0 text-muted-foreground" />
                       ) : (
-                        <FileImage className="h-5 w-5 text-muted-foreground" />
+                        <FileImage className="h-5 w-5 shrink-0 text-muted-foreground" />
                       )}
-                      <span className="font-medium">{item.name}</span>
+                      <div className="min-w-0">
+                        <p className="font-medium break-words">{item.name}</p>
+                        <p className="text-muted-foreground text-xs sm:hidden">
+                          {formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}
+                        </p>
+                      </div>
                     </div>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground hidden sm:table-cell">
                     {formatDistanceToNow(new Date(item.updatedAt), { addSuffix: true })}
                   </TableCell>
                   <TableCell>
@@ -371,7 +376,8 @@ export function DrawingList() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8"
+                          className="size-11 md:size-8"
+                          aria-label={`Actions for ${item.name}`}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <MoreVertical className="h-4 w-4" />
