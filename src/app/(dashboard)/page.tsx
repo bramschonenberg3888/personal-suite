@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Pencil, Wallet } from 'lucide-react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/page-header';
+import { TodayWidget } from '@/components/home/today-widget';
 
 const features = [
   {
@@ -24,7 +25,17 @@ export default function DashboardPage() {
       <PageHeader
         title="Welcome to Personal Suite"
         description="Your personal dashboard for finance and drawings."
+        actions={
+          <Link
+            href="/settings"
+            className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center text-sm md:hidden"
+          >
+            Settings
+          </Link>
+        }
       />
+
+      <TodayWidget />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {features.map((feature) => {

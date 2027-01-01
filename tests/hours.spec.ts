@@ -18,7 +18,14 @@ test.describe('Hours on a phone', () => {
 
     const bottomNav = page.locator('nav[aria-label="Main"]:visible');
     await expect(bottomNav).toHaveCount(1);
-    await expect(bottomNav.getByRole('link')).toHaveText(['Home', 'Hours', 'Finance', 'Drawings']);
+    await expect(bottomNav.getByRole('link')).toHaveText([
+      'Home',
+      'Hours',
+      'Tasks',
+      'Notes',
+      'Finance',
+      'Drawings',
+    ]);
     await expect(page.locator('aside')).toBeHidden();
 
     // No horizontal scrolling on the page
@@ -67,7 +74,7 @@ test.describe('Hours on a phone', () => {
     const response = await context.request.get('/manifest.webmanifest', { maxRedirects: 0 });
     expect(response.status()).toBe(200);
     const manifest = await response.json();
-    expect(manifest).toMatchObject({ display: 'standalone', start_url: '/hours' });
+    expect(manifest).toMatchObject({ display: 'standalone', start_url: '/start' });
     await context.close();
   });
 });

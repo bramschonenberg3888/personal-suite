@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { isNavActive, navItems } from './nav-items';
+import { isNavActive } from './nav-items';
+import { useNavItems } from './use-nav-items';
 
 export function BottomNav() {
   const pathname = usePathname();
+  const navItems = useNavItems();
 
   return (
     <nav

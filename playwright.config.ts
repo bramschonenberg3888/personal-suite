@@ -27,6 +27,10 @@ export default defineConfig({
         'hours.spec.ts',
         'invoices.spec.ts',
         'costs.spec.ts',
+        'notes.spec.ts',
+        'tasks.spec.ts',
+        'capture.spec.ts',
+        'search.spec.ts',
       ],
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: ALLOWED_STATE },
@@ -40,6 +44,13 @@ export default defineConfig({
         viewport: { width: 360, height: 780 },
         storageState: ALLOWED_STATE,
       },
+    },
+    {
+      // Changes shared preferences (navigation, accent), so it runs after the other signed-in specs
+      name: 'settings',
+      testMatch: 'settings.spec.ts',
+      dependencies: ['signed-in', 'mobile'],
+      use: { ...devices['Desktop Chrome'], storageState: ALLOWED_STATE },
     },
     {
       name: 'signed-out',

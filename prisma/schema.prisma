@@ -31,6 +31,13 @@ model User {
   services             Service[]
   invoices             Invoice[]
   suppliers            Supplier[]
+  projects             Project[]
+  labels               Label[]
+  notes                Note[]
+  tasks                Task[]
+  noteImages           NoteImage[]
+  settings             UserSettings?
+  labelGroups          LabelGroup[]
 }
 
 // ===== EXCALIDRAW =====
@@ -166,6 +173,9 @@ model Client {
   services    Service[]
   entries     RevenueEntry[]
   invoices    Invoice[]
+  projects    Project[]
+  notes       Note[]
+  tasks       Task[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -311,4 +321,158 @@ model SimplicateMapping {
   @@unique([userId, notionValue, mappingType])
   @@index([userId])
   @@index([userId, mappingType])
+}
+
+// ===== NOTES & TASKS =====
+// A project belongs to a client or is personal (no client). When it has a client, every note and
+// task in it carries that clientId too (kept in step by the routers), so roll-ups use clientId alone.
+model Project {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  clientId  String?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  archived  Boolean  @default(false)
+  notes     Note[]
+  tasks     Task[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@index([clientId])
+}
+
+model Label {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  kind      String // 'theme' | 'subject' | 'category'
+  color     String?
+  notes     Note[]
+  tasks     Task[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, kind, name])
+  @@index([userId])
+}
+
+model Note {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String      @default("")
+  icon        String?
+  content     Json        @default("[]") // BlockNote blocks
+  contentText String      @default("") @db.Text // plain text, for search
+  parentId    String?
+  parent      Note?       @relation("NoteTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Note[]      @relation("NoteTree")
+  clientId    String?
+  client      Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  projectId   String?
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  labels      Label[]
+  tasks       Task[]
+  links       NoteLink[]
+  images      NoteImage[]
+  sortOrder   Int         @default(0)
+  archivedAt  DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([parentId])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+// dueDate is a calendar day stored as UTC midnight. A repeating task spawns its next occurrence when
+// done; recurrenceSourceId is unique, so a task can only ever spawn one successor.
+model Task {
+  id                 String    @id @default(cuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title              String
+  description        String?   @db.Text
+  status             String    @default("todo") // 'todo' | 'doing' | 'waiting' | 'done'
+  priority           String    @default("none") // 'none' | 'low' | 'medium' | 'high'
+  dueDate            DateTime?
+  recurrence         Json? // { freq, interval, weekdays? }, only with a dueDate
+  completedAt        DateTime?
+  recurrenceSourceId String?   @unique
+  recurrenceSource   Task?     @relation("TaskRecurrence", fields: [recurrenceSourceId], references: [id], onDelete: SetNull)
+  recurrenceNext     Task?     @relation("TaskRecurrence")
+  // The one note whose task block owns this task (the last note saved with it)
+  noteId             String?
+  note               Note?     @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  clientId           String?
+  client             Client?   @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  projectId          String?
+  project            Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  labels             Label[]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([userId, status, dueDate])
+  @@index([noteId])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+// A mention or sub-page link from a note. Rebuilt from the note's content on every save.
+model NoteLink {
+  id           String @id @default(cuid())
+  sourceNoteId String
+  sourceNote   Note   @relation(fields: [sourceNoteId], references: [id], onDelete: Cascade)
+  targetType   String // 'note' | 'task' | 'project' | 'client' | 'label'
+  targetId     String
+
+  @@unique([sourceNoteId, targetType, targetId])
+  @@index([targetType, targetId])
+}
+
+model NoteImage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noteId    String
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  mimeType  String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([noteId])
+}
+
+// ===== SETTINGS =====
+// One JSON row per user; the schema and defaults live in src/lib/settings/settings-shared.ts,
+// so a new preference needs no migration.
+model UserSettings {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data      Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// A label group. Label.kind holds the group's key (a slug), so renaming a group never touches labels.
+model LabelGroup {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+  @@index([userId])
 }

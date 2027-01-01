@@ -12,14 +12,24 @@ test.describe('Homepage', () => {
 
   test('shows a card for Finance and Drawings only', async ({ page }) => {
     const main = page.locator('main');
-    await expect(main.getByRole('link')).toHaveCount(2);
+    // The Today card has its own links; the feature cards are the links that wrap a card
+    await expect(main.locator('a').filter({ has: page.locator('[data-slot="card"]') })).toHaveCount(
+      2
+    );
     await expect(main.getByRole('link', { name: /Finance/ })).toHaveAttribute('href', '/finance');
     await expect(main.getByRole('link', { name: /Drawings/ })).toHaveAttribute('href', '/drawings');
   });
 
-  test('sidebar links to Home, Hours, Finance and Drawings', async ({ page }) => {
+  test('sidebar links to Home, Hours, Tasks, Notes, Finance and Drawings', async ({ page }) => {
     const nav = page.getByRole('navigation');
-    await expect(nav.getByRole('link')).toHaveText(['Home', 'Hours', 'Finance', 'Drawings']);
+    await expect(nav.getByRole('link')).toHaveText([
+      'Home',
+      'Hours',
+      'Tasks',
+      'Notes',
+      'Finance',
+      'Drawings',
+    ]);
   });
 
   test('navigates to Finance and Drawings', async ({ page }) => {

@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* BlockNote's shadcn UI ships Tailwind classes, not compiled CSS */
+@source '../../node_modules/@blocknote/shadcn';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -16,6 +18,12 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-label-purple: var(--label-purple);
+  --color-label-pink: var(--label-pink);
+  --color-label-teal: var(--label-teal);
+  --color-label-brown: var(--label-brown);
+  --color-label-slate: var(--label-slate);
+  --color-label-lime: var(--label-lime);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -79,6 +87,13 @@
   --warning-foreground: hsl(0 0% 98%);
   --info: hsl(221 83% 48%);
   --info-foreground: hsl(210 40% 98%);
+  /* Extra label colours: also used as text on a tinted background, so dark enough on white */
+  --label-purple: hsl(270 55% 42%);
+  --label-pink: hsl(330 70% 42%);
+  --label-teal: hsl(175 80% 25%);
+  --label-brown: hsl(25 50% 33%);
+  --label-slate: hsl(215 20% 38%);
+  --label-lime: hsl(80 70% 27%);
   --border: hsl(0 0% 90%);
   --input: hsl(0 0% 80%);
   --ring: #1864ab;
@@ -120,6 +135,12 @@
   --warning-foreground: hsl(26 83% 14%);
   --info: hsl(217 91% 62%);
   --info-foreground: hsl(222 47% 11%);
+  --label-purple: hsl(270 80% 75%);
+  --label-pink: hsl(330 85% 72%);
+  --label-teal: hsl(175 65% 55%);
+  --label-brown: hsl(28 55% 62%);
+  --label-slate: hsl(215 25% 68%);
+  --label-lime: hsl(80 60% 55%);
   --border: hsl(0 0% 17%);
   --input: hsl(0 0% 22%);
   --ring: #3c8fdd;
@@ -138,6 +159,86 @@
   --sidebar-ring: #3c8fdd;
 }
 
+/* Accent presets (Settings): data-accent on <html>, or on any element to preview one. Blue is the default above. */
+[data-accent='violet'] {
+  --primary: hsl(262 60% 45%);
+  --ring: hsl(262 60% 45%);
+  --sidebar-primary: hsl(262 60% 45%);
+  --sidebar-ring: hsl(262 60% 45%);
+}
+.dark[data-accent='violet'],
+.dark [data-accent='violet'] {
+  --primary: hsl(262 85% 72%);
+  --ring: hsl(262 85% 72%);
+  --sidebar-primary: hsl(262 85% 72%);
+  --sidebar-ring: hsl(262 85% 72%);
+}
+[data-accent='pink'] {
+  --primary: hsl(330 70% 42%);
+  --ring: hsl(330 70% 42%);
+  --sidebar-primary: hsl(330 70% 42%);
+  --sidebar-ring: hsl(330 70% 42%);
+}
+.dark[data-accent='pink'],
+.dark [data-accent='pink'] {
+  --primary: hsl(330 85% 70%);
+  --ring: hsl(330 85% 70%);
+  --sidebar-primary: hsl(330 85% 70%);
+  --sidebar-ring: hsl(330 85% 70%);
+}
+[data-accent='teal'] {
+  --primary: hsl(175 80% 25%);
+  --ring: hsl(175 80% 25%);
+  --sidebar-primary: hsl(175 80% 25%);
+  --sidebar-ring: hsl(175 80% 25%);
+}
+.dark[data-accent='teal'],
+.dark [data-accent='teal'] {
+  --primary: hsl(175 65% 50%);
+  --ring: hsl(175 65% 50%);
+  --sidebar-primary: hsl(175 65% 50%);
+  --sidebar-ring: hsl(175 65% 50%);
+}
+[data-accent='green'] {
+  --primary: hsl(142 70% 27%);
+  --ring: hsl(142 70% 27%);
+  --sidebar-primary: hsl(142 70% 27%);
+  --sidebar-ring: hsl(142 70% 27%);
+}
+.dark[data-accent='green'],
+.dark [data-accent='green'] {
+  --primary: hsl(142 60% 50%);
+  --ring: hsl(142 60% 50%);
+  --sidebar-primary: hsl(142 60% 50%);
+  --sidebar-ring: hsl(142 60% 50%);
+}
+[data-accent='orange'] {
+  --primary: hsl(24 90% 35%);
+  --ring: hsl(24 90% 35%);
+  --sidebar-primary: hsl(24 90% 35%);
+  --sidebar-ring: hsl(24 90% 35%);
+}
+.dark[data-accent='orange'],
+.dark [data-accent='orange'] {
+  --primary: hsl(28 92% 58%);
+  --ring: hsl(28 92% 58%);
+  --sidebar-primary: hsl(28 92% 58%);
+  --sidebar-ring: hsl(28 92% 58%);
+}
+[data-accent='slate'] {
+  --primary: hsl(215 25% 32%);
+  --ring: hsl(215 25% 32%);
+  --sidebar-primary: hsl(215 25% 32%);
+  --sidebar-ring: hsl(215 25% 32%);
+}
+.dark[data-accent='slate'],
+.dark [data-accent='slate'] {
+  --primary: hsl(215 25% 70%);
+  --ring: hsl(215 25% 70%);
+  --sidebar-primary: hsl(215 25% 70%);
+  --sidebar-ring: hsl(215 25% 70%);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -152,4 +253,20 @@
   h3 {
     @apply tracking-tight;
   }
+}
+
+/* Note editor (BlockNote): follow the app's font and surface instead of BlockNote's own theme */
+.bn-container.note-editor {
+  --bn-editor-font-family: var(--font-geist-sans), system-ui, sans-serif;
+  --bn-background-color-editor: transparent;
+  --bn-editor-background: transparent;
+  --bn-text-color-primary: var(--foreground);
+  --bn-editor-color: var(--foreground);
+}
+.bn-container.note-editor .bn-default-styles {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+.note-editor .bn-editor a.note-mention {
+  color: var(--primary);
+  text-decoration: none;
 }
